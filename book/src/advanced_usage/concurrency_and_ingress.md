@@ -89,7 +89,7 @@ So if you want per-plugin concurrency control, configure it at the plugin level.
 
 ## Using It With Ray
 
-If you run FrameX with `server.use_ray = true`, ingress settings become worth tuning.
+If you run FrameX with `server.engine = "ray"`, ingress settings become worth tuning.
 
 This is the mode where values like `max_ongoing_requests` matter most for the main API ingress and for plugin deployments.
 
@@ -101,7 +101,7 @@ A practical starting point is:
 
 ```toml
 [server]
-use_ray = true
+engine = "ray"
 num_cpus = 4
 ```
 

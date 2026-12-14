@@ -1,3 +1,5 @@
+import sys
+from enum import StrEnum
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
@@ -39,18 +41,44 @@ class SentryConfig(StrictConfigModel):
     enable_logs: bool = False
 
 
+class Engine(StrEnum):
+    SINGLE = "single"
+    EXEC = "exec"
+    FORKSERVER = "forkserver"
+    RAY = "ray"
+
+
 class ServerConfig(StrictConfigModel):
+    model_config = ConfigDict(validate_assignment=True)
+
     host: str = "127.0.0.1"
     port: int = 8080
     dashboard_host: str = "127.0.0.1"
     dashboard_port: int = 8260
-    use_ray: bool = False
+    engine: Engine = Engine.SINGLE
+    plugin_startup_timeout: float = Field(default=60, gt=0, allow_inf_nan=False)
     enable_proxy: bool = False
     legal_proxy_code: list[int] = Field(default_factory=lambda: [200])
     num_cpus: int = -1
     excluded_log_paths: list[str] = Field(default_factory=list)
     ingress_config: dict[str, Any] = Field(default_factory=dict)
     reversion: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_legacy_engine_options(cls, data: Any) -> Any:
+        if isinstance(data, dict) and ("use_ray" in data or "local_process_start_method" in data):
+            raise ValueError(
+                f"Replace use_ray and local_process_start_method with server.engine ({', '.join(Engine)})"
+            )
+        return data
+
+    @field_validator("engine")
+    @classmethod
+    def validate_engine(cls, engine: Engine) -> Engine:
+        if engine is Engine.FORKSERVER and sys.platform != "linux":
+            raise ValueError(f"engine={engine.value!r} requires Linux")
+        return engine
 
 
 class CacheConfig(StrictConfigModel):

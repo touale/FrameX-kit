@@ -1,11 +1,47 @@
 import re
+import sys
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from framex.config import CacheConfig, OauthConfig, RepositoryConfig, Settings
+from framex.config import CacheConfig, Engine, OauthConfig, RepositoryConfig, ServerConfig, Settings
 
 JWT_SECRET = "test-secret-with-enough-bytes-for-hs256"  # noqa: S105
+
+
+def test_plugin_startup_timeout():
+    assert ServerConfig().plugin_startup_timeout == 60
+    with pytest.raises(ValidationError, match="isolate_plugins"):
+        ServerConfig.model_validate({"isolate_plugins": False})
+    for timeout in (0, -1, float("inf")):
+        with pytest.raises(ValidationError):
+            ServerConfig(plugin_startup_timeout=timeout)
+
+
+def test_server_engine(monkeypatch):
+    assert ServerConfig().engine is Engine.SINGLE
+    server = ServerConfig.model_validate({"engine": "exec"})
+    assert server.engine is Engine.EXEC
+    assert server.model_dump(mode="json")["engine"] == "exec"
+    server.engine = Engine.RAY
+    assert server.engine is Engine.RAY
+    for option in ("local_process_start_method", "use_ray"):
+        with pytest.raises(ValidationError, match=r"server\.engine"):
+            ServerConfig.model_validate({option: "exec"})
+    with pytest.raises(ValidationError, match="engine"):
+        ServerConfig.model_validate({"engine": "invalid"})
+    if sys.platform == "linux":
+        assert ServerConfig(engine=Engine.FORKSERVER).engine is Engine.FORKSERVER
+    monkeypatch.setattr(sys, "platform", "darwin")
+    with pytest.raises(ValidationError, match="requires Linux"):
+        ServerConfig(engine=Engine.FORKSERVER)
+
+
+def test_engine_environment_overrides_toml(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.toml").write_text('[server]\nengine = "ray"\n')
+    monkeypatch.setenv("SERVER__ENGINE", "single")
+    assert Settings().server.engine is Engine.SINGLE
 
 
 def test_config():

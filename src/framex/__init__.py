@@ -3,7 +3,7 @@ import sys
 
 from fastapi import FastAPI
 
-from framex.config import settings
+from framex.config import Engine, settings
 from framex.consts import RAY_INGRESS_MAX_ONGOING_REQUESTS_ENV, VERSION
 from framex.log import LoguruHandler, logger
 from framex.plugin.model import PluginApi
@@ -105,7 +105,7 @@ def _ensure_server_ingress_config(http_apis: list[PluginApi]) -> None:
 
 
 def _setup_ray_worker() -> None:  # pragma: no cover
-    settings.server.use_ray = True
+    settings.server.engine = Engine.RAY
     _apply_runtime_env()
 
     import framex.adapter as adapter_module
@@ -121,7 +121,7 @@ def run(
     dashboard_host: str | None = None,
     dashboard_port: int | None = None,
     num_cpus: int | None = None,
-    use_ray: bool | None = None,
+    engine: Engine | str | None = None,
     enable_proxy: bool | None = None,
     load_builtin_plugins: list[str] | None = None,
     load_plugins: list[str] | None = None,
@@ -134,9 +134,11 @@ def run(
     dashboard_host = dashboard_host if dashboard_host is not None else settings.server.dashboard_host
     dashboard_port = dashboard_port if dashboard_port is not None else settings.server.dashboard_port
     num_cpus = num_cpus if num_cpus is not None else settings.server.num_cpus
-    use_ray = use_ray if use_ray is not None else settings.server.use_ray
-    settings.server.use_ray = use_ray
+    if engine is not None:
+        settings.server.engine = Engine(engine)
+    engine = settings.server.engine
     enable_proxy = enable_proxy if enable_proxy is not None else settings.server.enable_proxy
+    settings.server.enable_proxy = enable_proxy
     builtin_plugins = settings.load_builtin_plugins if load_builtin_plugins is None else load_builtin_plugins
     external_plugins = settings.load_plugins if load_plugins is None else load_plugins
 
@@ -148,8 +150,8 @@ def run(
         reversion = VERSION
         settings.server.reversion = VERSION
 
-    if test_mode and use_ray:
-        raise RuntimeError("FlameX can not run when `test_mode` == True, and `use_ray` == True")
+    if test_mode and engine is Engine.RAY:
+        raise RuntimeError(f"FrameX test_mode does not support engine={engine.value!r}")
 
     from framex.log import StderrFilter
 
@@ -157,19 +159,17 @@ def run(
 
     _apply_runtime_env()
 
-    from framex.plugin.load import auto_load_plugins
+    if engine in (Engine.SINGLE, Engine.RAY):
+        from framex.plugin import get_http_plugin_apis, get_runtime_plugin_infos, init_all_deployments
+        from framex.plugin.load import auto_load_plugins
 
-    auto_load_plugins(builtin_plugins, external_plugins, enable_proxy)
+        auto_load_plugins(builtin_plugins, external_plugins, enable_proxy)
+        deployments = init_all_deployments(enable_proxy=enable_proxy)
+        http_apis = get_http_plugin_apis()
+        runtime_plugin_infos = get_runtime_plugin_infos()
 
-    logger.info("Start initializing all DeploymentHandle...")
-    from framex.plugin import get_http_plugin_apis, get_runtime_plugin_infos, init_all_deployments
-
-    deployments = init_all_deployments(enable_proxy=enable_proxy)
-    http_apis = get_http_plugin_apis()
-    runtime_plugin_infos = get_runtime_plugin_infos()
-    _ensure_server_ingress_config(http_apis)
-
-    if use_ray:
+    if engine is Engine.RAY:
+        _ensure_server_ingress_config(http_apis)
         try:
             import ray  # type: ignore[import-not-found]
             from ray import serve  # type: ignore[import-not-found]
@@ -209,13 +209,21 @@ def run(
 
         import uvicorn
 
+        from framex.driver.application import install_public_routes
         from framex.driver.ingress import APIIngress, app
 
-        api_ingress = APIIngress(
-            deployments=deployments,
-            plugin_apis=http_apis,
-            plugin_infos=runtime_plugin_infos,
-        )
+        if not hasattr(app.state, "plugin_supervisor"):
+            install_public_routes(app)
+        if engine is Engine.SINGLE:
+            APIIngress(deployments=deployments, plugin_apis=http_apis, plugin_infos=runtime_plugin_infos)
+            app.state.plugin_supervisor = None
+        else:
+            from framex.driver.isolation import PluginSupervisor
+            from framex.plugin.load import discover_local_plugins
+
+            modules = discover_local_plugins(builtin_plugins, external_plugins, enable_proxy)
+            APIIngress(deployments=[], plugin_apis=[])
+            app.state.plugin_supervisor = PluginSupervisor(app, modules, enable_proxy) if modules else None
 
         if test_mode:
             return app
@@ -252,6 +260,7 @@ from framex.plugin import (
 
 __all__ = [
     "BasePlugin",
+    "Engine",
     "PluginApi",
     "PluginMetadata",
     "call_plugin_api",

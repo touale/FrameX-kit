@@ -24,7 +24,7 @@ Ray support is optional:
 pip install "framex-kit[ray]"
 ```
 
-If Ray is not installed and you enable `use_ray = true`, startup fails.
+If Ray is not installed and you enable `engine = "ray"`, startup fails.
 
 ## Enable Ray
 
@@ -32,7 +32,7 @@ Turn it on in configuration:
 
 ```toml
 [server]
-use_ray = true
+engine = "ray"
 dashboard_host = "127.0.0.1"
 dashboard_port = 8260
 ```
@@ -41,7 +41,7 @@ You can also set the same values through CLI options or environment variables.
 
 ## What Changes After Enabling Ray
 
-When `server.use_ray = true`:
+When `server.engine = "ray"`:
 
 - FrameX switches from the local adapter to `RayAdapter`
 - plugin deployments become Ray Serve deployments
@@ -64,7 +64,7 @@ load_plugins = ["your_project.plugins.foo"]
 [server]
 host = "127.0.0.1"
 port = 8080
-use_ray = true
+engine = "ray"
 dashboard_host = "127.0.0.1"
 dashboard_port = 8260
 ```

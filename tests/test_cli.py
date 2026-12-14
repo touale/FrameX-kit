@@ -1,5 +1,7 @@
 from typing import Any
 
+import pytest
+
 import framex
 from framex.cli import framex as framex_cli
 from framex.config import settings
@@ -28,7 +30,7 @@ def test_run_command_with_defaults(monkeypatch, runner):
 
     original_host = settings.server.host
     original_port = settings.server.port
-    original_use_ray = settings.server.use_ray
+    original_engine = settings.server.engine
 
     result = runner.invoke(framex_cli, ["run"])
 
@@ -38,7 +40,7 @@ def test_run_command_with_defaults(monkeypatch, runner):
 
     assert settings.server.host == original_host
     assert settings.server.port == original_port
-    assert settings.server.use_ray == original_use_ray
+    assert settings.server.engine == original_engine
 
 
 def test_run_command_override_basic_options(monkeypatch, runner) -> None:
@@ -68,23 +70,19 @@ def test_run_command_override_basic_options(monkeypatch, runner) -> None:
     assert settings.server.port == 9999
 
 
-def test_run_command_tristate_bool(monkeypatch, runner) -> None:
-    """
-    --use-ray / --no-use-ray should override settings
-    """
-
-    def fake_run(*args: Any, **kwargs: Any) -> None:
-        pass
-
-    monkeypatch.setattr(framex, "run", fake_run)
-
-    result = runner.invoke(framex_cli, ["run", "--no-use-ray"])
+@pytest.mark.parametrize("engine", ["single", "exec", "forkserver", "ray"])
+def test_run_command_engine(monkeypatch, runner, engine):
+    called = {}
+    monkeypatch.setattr(framex, "run", lambda **kwargs: called.update(kwargs))
+    result = runner.invoke(framex_cli, ["run", "--engine", engine])
     assert result.exit_code == 0
-    assert settings.server.use_ray is False
+    assert called["engine"] == engine
 
-    result = runner.invoke(framex_cli, ["run", "--use-ray"])
-    assert result.exit_code == 0
-    assert settings.server.use_ray is True
+
+@pytest.mark.parametrize("arguments", [["--use-ray"], ["--no-use-ray"], ["--engine", "invalid"]])
+def test_run_rejects_unknown_engine_options(runner, arguments):
+    result = runner.invoke(framex_cli, ["run", *arguments])
+    assert result.exit_code == 2
 
 
 def test_run_command_with_dashboard_options(monkeypatch, runner) -> None:
@@ -151,24 +149,10 @@ def test_run_command_with_enable_proxy(monkeypatch, runner) -> None:
 
 
 def test_run_command_with_load_plugins(monkeypatch, runner) -> None:
-    """
-    Test --load-plugins and --load-builtin-plugins options
-    """
-    loaded_plugins: list[str] = []
-    loaded_builtin_plugins: list[str] = []
-
-    def fake_load_plugins(*plugins) -> None:
-        loaded_plugins.extend(plugins)
-
-    def fake_load_builtin_plugins(*plugins) -> None:
-        loaded_builtin_plugins.extend(plugins)
-
-    def fake_run(*args: Any, **kwargs: Any) -> None:
-        pass
-
-    monkeypatch.setattr(framex, "load_plugins", fake_load_plugins)
-    monkeypatch.setattr(framex, "load_builtin_plugins", fake_load_builtin_plugins)
-    monkeypatch.setattr(framex, "run", fake_run)
+    called = {}
+    monkeypatch.setattr(settings, "load_plugins", ["configured"])
+    monkeypatch.setattr(settings, "load_builtin_plugins", ["echo"])
+    monkeypatch.setattr(framex, "run", lambda **kwargs: called.update(kwargs))
 
     result = runner.invoke(
         framex_cli,
@@ -184,6 +168,8 @@ def test_run_command_with_load_plugins(monkeypatch, runner) -> None:
     )
 
     assert result.exit_code == 0
-    assert "plugin1" in loaded_plugins
-    assert "plugin2" in loaded_plugins
-    assert "builtin1" in loaded_builtin_plugins
+    assert called == {
+        "engine": None,
+        "load_plugins": ["configured", "plugin1", "plugin2"],
+        "load_builtin_plugins": ["echo", "builtin1"],
+    }

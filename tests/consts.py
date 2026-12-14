@@ -5,6 +5,10 @@ MOCK_RESPONSE = {
         "version": "0.2.3",
     },
     "paths": {
+        "/api/v1/echo": {"get": {"operationId": "shadow_echo", "responses": {"200": {"description": "OK"}}}},
+        "/api/v1/proxy/mock/value": {
+            "get": {"operationId": "proxy_value", "responses": {"200": {"description": "OK"}}}
+        },
         "/proxy/mock/get": {
             "get": {
                 "tags": ["proxy"],

@@ -108,7 +108,7 @@ class PluginManager:
         return self.third_party_plugins | self.searched_plugins
 
     @logger.catch
-    def _prepare_plugins(self, plugins_path: set[str]) -> None:
+    def _prepare_plugins(self, plugins_path: set[str], *, discover_only: bool = False) -> None:
         self._plugin_apis = defaultdict(dict)
         searched_plugins = set()
         third_party_plugins = set()
@@ -123,7 +123,8 @@ class PluginManager:
                     and spec.submodule_search_locations
                 ):
                     try:
-                        self._checked_sources.update(inspect_plugin_sources(plugin_path, scan_package=False))
+                        if not discover_only:
+                            self._checked_sources.update(inspect_plugin_sources(plugin_path, scan_package=False))
                     except Exception as error:
                         self._record_load_error(_module_name_to_plugin_name(plugin_path), error)
                         continue
@@ -159,6 +160,13 @@ class PluginManager:
                     continue
                 raise RuntimeError(f"Plugin already exists: {plugin_id}! Check your plugin name")
             self._searched_plugin_ids[plugin_id] = module_name
+
+    @classmethod
+    def discover_modules(cls, paths: Iterable[str]) -> dict[str, str]:
+        # A separate inventory keeps external modules out of the host import hook.
+        inventory = cls()
+        inventory._prepare_plugins(set(paths), discover_only=True)
+        return inventory.controlled_modules
 
     def load_plugins(self, plugins_path: Iterable[str]) -> set[Plugin]:
         plugins_path = set(plugins_path or [])
@@ -254,14 +262,11 @@ class PluginFinder(MetaPathFinder):
                 return importlib.util.spec_from_file_location(
                     fullname, code.co_filename, loader=loader_type(fullname, code.co_filename)
                 )
+            if fullname not in _manager.controlled_modules.values():
+                return None
             module_spec = PathFinder.find_spec(fullname, path, target)
-            if not module_spec:
-                return None
-            module_origin = module_spec.origin
-            if not module_origin:
-                return None
-            if fullname in _manager.controlled_modules.values():
-                module_spec.loader = PluginLoader(fullname, module_origin)
+            if module_spec and module_spec.origin:
+                module_spec.loader = PluginLoader(fullname, module_spec.origin)
                 return module_spec
         return None
 

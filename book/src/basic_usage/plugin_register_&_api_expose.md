@@ -24,7 +24,7 @@ __plugin_meta__ = PluginMetadata(
     description="A minimal example plugin",
     author="you",
     url="https://github.com/touale/FrameX-kit",
-    required_remote_apis=["/api/v1/echo", "echo.EchoPlugin.confess"],
+    required_remote_apis=["/api/v1/echo"],
 )
 ```
 
@@ -40,7 +40,7 @@ __plugin_meta__ = PluginMetadata(
 `required_remote_apis` can contain:
 
 - HTTP paths such as `/api/v1/echo`
-- function API names such as `echo.EchoPlugin.confess`
+- function API names such as `echo.EchoPlugin.confess` across plugins in `single` and `ray`, or within a single isolated worker
 
 This metadata is used for plugin discovery, dependency resolution, and runtime registration.
 

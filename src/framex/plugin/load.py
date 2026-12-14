@@ -1,7 +1,9 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
+from framex.config import Engine, settings
 from framex.consts import PROXY_PLUGIN_NAME
 from framex.log import logger
+from framex.plugin.manage import PluginManager
 from framex.plugin.model import ApiType, Plugin, PluginApi
 from framex.plugin.on import _PROXY_REGISTRY
 
@@ -9,39 +11,60 @@ from . import _manager, call_plugin_api, get_loaded_plugins
 
 
 def load_plugins(*plugin_dir: str) -> set[Plugin]:
+    if settings.server.engine is not Engine.RAY:
+        raise RuntimeError("Local plugins must be loaded by framex.run(load_plugins=...)")
     return _manager.load_plugins(plugin_dir)
 
 
+def _builtin_modules(names: Collection[str]) -> dict[str, str]:
+    if any(not name.isidentifier() for name in names):
+        raise ValueError("Expected built-in plugin names")
+    return {name: f"framex.plugins.{name}" for name in names}
+
+
 def load_builtin_plugins(*names: str) -> set[Plugin]:
-    return load_plugins(*[f"framex.plugins.{name}" for name in names])
+    if settings.server.engine is not Engine.RAY:
+        raise RuntimeError("Local plugins must be loaded by framex.run(load_builtin_plugins=...)")
+    return _manager.load_plugins(_builtin_modules(names).values())
+
+
+def _validate_proxy(names: set[str], enable_proxy: bool) -> None:
+    if enable_proxy and "proxy" not in names:
+        raise RuntimeError("enable_proxy requires 'proxy' in load_builtin_plugins")
+
+
+def discover_local_plugins(builtin_plugins: list[str], plugins: list[str], enable_proxy: bool) -> dict[str, str]:
+    if get_loaded_plugins():
+        raise RuntimeError("Cannot isolate preloaded plugins. Pass plugin lists to framex.run()")
+    modules = _builtin_modules(builtin_plugins)
+    _validate_proxy(set(modules), enable_proxy)
+    for name, module in PluginManager.discover_modules(plugins).items():
+        if name in modules and modules[name] != module:
+            logger.error("Skipping external plugin {} with duplicate plugin ID {}", module, name)
+            continue
+        modules[name] = module
+    return modules
 
 
 @logger.catch(reraise=True)
 def auto_load_plugins(builtin_plugins: list[str], plugins: list[str], enable_proxy: bool = False) -> set[Plugin]:
-    # Get all builtin_plugins
     loaded_builtin_plugins = {
         plugin.name for plugin in get_loaded_plugins() if plugin.module_name.startswith("framex.plugins.")
     }
-    # Candidate builtin_plugins
     candidate_builtin_plugins = set(builtin_plugins) - loaded_builtin_plugins
-    # Check if proxy is enabled but not allow to load
-    if (
-        enable_proxy and "proxy" not in loaded_builtin_plugins and "proxy" not in candidate_builtin_plugins
-    ):  # pragma: no cover
-        raise RuntimeError(
-            "`enable_proxy` == True, but `proxy` is not in `load_builtin_plugins`.\n"
-            "Please add `proxy` to `load_builtin_plugins` in your settings file."
-        )
+    _validate_proxy(loaded_builtin_plugins | candidate_builtin_plugins, enable_proxy)
 
-    # Load other plugins from settings
-    builtin_plugin_instances = load_builtin_plugins(*candidate_builtin_plugins) if candidate_builtin_plugins else set()
-    plugin_instances = load_plugins(*plugins) if plugins else set()
-    return builtin_plugin_instances | plugin_instances
+    loaded = (
+        _manager.load_plugins(_builtin_modules(candidate_builtin_plugins).values())
+        if candidate_builtin_plugins
+        else set()
+    )
+    if plugins:
+        loaded.update(_manager.load_plugins(plugins))
+    return loaded
 
 
 async def register_proxy_func(func: Callable) -> None:
-    from framex.config import settings
-
     if not settings.server.enable_proxy:  # pragma: no cover
         logger.warning(f"Proxy is not enabled, skip registering proxy function({func.__name__}).")
         return

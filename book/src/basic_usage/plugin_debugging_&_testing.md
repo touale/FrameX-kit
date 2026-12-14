@@ -7,22 +7,16 @@ This chapter covers two practical tasks:
 
 ## Debug Plugins Locally
 
-For local debugging, keep Ray disabled.
-
-`config.toml`:
+The default `single` engine runs plugin imports, constructors, startup hooks and request handlers in the FastAPI process. Launch the host under your debugger and set breakpoints directly in the plugin. Start with the plugin you are debugging and its dependencies.
 
 ```toml
 [server]
-use_ray = false
+engine = "single"
 ```
 
-In this mode, FrameX runs as a normal FastAPI application, so you can debug it like any other Python web service.
+FrameX waits for each startup hook to return. Breakpoints have no startup timeout. If a hook blocks indefinitely, stop the process manually.
 
-## Keep Ray Off During Normal Debugging
-
-If you are still changing plugin logic, keep `use_ray = false` until the behavior is stable.
-
-Use Ray only when you specifically need to debug distributed execution behavior.
+Use `framex run --engine exec` to reproduce production isolation. Enable subprocess debugging and allow enough time in `server.plugin_startup_timeout` for startup breakpoints. On Linux, test `forkserver` separately when investigating preloading. Use `ray` for distributed integration tests.
 
 ## Build a Test App
 
@@ -37,14 +31,19 @@ import framex
 
 @pytest.fixture(scope="session")
 def test_app() -> FastAPI:
-    framex.load_builtin_plugins("echo")
-    framex.load_plugins("your_project.plugins.foo")
-    return framex.run(test_mode=True)  # type: ignore[return-value]
+    app = framex.run(
+        engine="single",
+        test_mode=True,
+        load_builtin_plugins=["echo"],
+        load_plugins=["your_project.plugins.foo"],
+    )
+    assert app is not None
+    return app
 ```
 
 ## Use `TestClient`
 
-Wrap the test app with `TestClient`:
+The `TestClient` context manager runs application startup and cleanup. In `single`, entering the context waits for the startup hooks. For `exec` and `forkserver`, wait for each required plugin’s `app.state.plugin_info_map[plugin_id].status` to reach `READY` with a bounded deadline. The host's `/health` endpoint can respond while plugins are starting.
 
 ```python
 from typing import Generator
@@ -87,6 +86,6 @@ def test_stream(client: TestClient) -> None:
 
 Use this simple workflow:
 
-- debug in local mode with Ray off
+- debug with `engine="single"`
 - test through HTTP with `framex.run(test_mode=True)`
-- turn Ray on only for dedicated integration coverage
+- use a separate interpreter for each engine in integration tests

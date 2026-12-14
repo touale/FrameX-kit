@@ -1,42 +1,32 @@
 """Module containing FastAPI instance related functions and classes."""
 
-import json
 import os
-from collections.abc import Callable
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 import httpx
-import pytz
 from fastapi import Body, Depends, FastAPI
-from fastapi.encoders import jsonable_encoder
-from fastapi.exception_handlers import request_validation_exception_handler
-from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_redoc_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette import status
-from starlette.concurrency import iterate_in_threadpool
 from starlette.exceptions import HTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import JSONResponse
 
-from framex.config import settings
+from framex.config import Engine, settings
 from framex.consts import (
-    API_PRE_STR,
     AUTH_COOKIE_NAME,
     DOCS_URL,
     LOGOUT_URL,
     OPENAPI_URL,
-    PROJECT_NAME,
     REDOC_URL,
     VERSION,
 )
+from framex.driver._responses import create_ingress_app
 from framex.driver.auth import (
     authenticate,
     create_oauth_redirect,
@@ -44,7 +34,6 @@ from framex.driver.auth import (
     get_auth_payload,
     oauth_callback,
 )
-from framex.driver.errors import format_plugin_error
 from framex.repository import (
     can_access_repository,
     get_latest_repository_release,
@@ -52,14 +41,12 @@ from framex.repository import (
     is_private_repository,
 )
 from framex.utils import (
-    StreamEnventType,
     build_docs_action_button_views,
     build_logout_html,
     build_plugin_config_html,
     build_swagger_ui_html,
     collect_embedded_config_files,
     extract_docs_action_response_open_url,
-    make_stream_event,
     safe_error_message,
 )
 
@@ -80,79 +67,26 @@ def build_openapi_description() -> str:
 """
 
 
-def _is_stream_route(request: Request) -> bool:
-    route = request.scope.get("route")
-    response_class = getattr(route, "response_class", None)
-    return isinstance(response_class, type) and issubclass(response_class, StreamingResponse)
-
-
-def _stream_error_response(
-    status_code: int,
-    message: Any,
-    *,
-    code: str | None = None,
-    detail: Any | None = None,
-    headers: dict[str, str] | None = None,
-) -> StreamingResponse:
-    data = {"status": status_code, "message": message}
-    if code is not None:
-        data["code"] = code
-    if detail is not None:
-        data["detail"] = detail
-    return StreamingResponse(
-        iter([make_stream_event(StreamEnventType.ERROR, data)]),
-        media_type="text/event-stream",
-        status_code=status_code,
-        headers=headers,
-    )
-
-
 def create_fastapi_application() -> FastAPI:
-    """
-    Create a FastAPI instance.
+    application = create_ingress_app()
+    install_public_routes(application)
+    return application
 
-    Returns
-    -------
-        object of FastAPI: the fastapi application instance.
 
-    """
+def install_public_routes(application: FastAPI) -> None:
+    if settings.server.engine is not Engine.RAY:
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):  # noqa
-        from framex.config import settings
+        @application.get("/ping")
+        async def ping() -> str:
+            return "pong"
 
-        if not settings.server.use_ray:
-            from framex.log import logger
+    @application.get("/health")
+    async def health() -> str:
+        return "ok"
 
-            logger.info("Starting FastAPI application...")
-
-            import asyncio
-
-            deployments: list[Any] = list(app.state.deployments_dict.values())
-
-            @logger.catch
-            async def _on_start(deployment: Any) -> None:
-                func = getattr(deployment, "on_start")
-                await func()
-
-            for deployment in deployments:
-                asyncio.create_task(_on_start(deployment))  # noqa
-
-        yield
-
-    application = FastAPI(
-        title=PROJECT_NAME,
-        debug=False,
-        version=VERSION,
-        openapi_url=None,
-        lifespan=lifespan,
-        docs_url=None,
-        redoc_url=None,
-        redirect_slashes=False,
-    )
-
-    application.state.tags_metadata_map = []
-    application.state.plugin_info_map = {}
+    @application.get("/version")
+    async def version() -> str:
+        return settings.server.reversion or os.getenv("REVERSION") or "unknown"
 
     if settings.auth.oauth:
         application.add_api_route(
@@ -416,98 +350,21 @@ def create_fastapi_application() -> FastAPI:
 
     @application.get(OPENAPI_URL, include_in_schema=False)
     async def get_open_api_endpoint(_: Annotated[str, Depends(authenticate)]) -> dict[str, Any]:
-        return get_openapi(
+        schema = get_openapi(
             title="FrameX API",
             version=VERSION,
             description=build_openapi_description(),
             routes=application.routes,
             tags=application.state.tags_metadata_map,
         )
+        supervisor = getattr(application.state, "plugin_supervisor", None)
+        if supervisor is not None:
+            supervisor.merge_openapi(schema)
+        return schema
 
-    @application.exception_handler(RequestValidationError)
-    async def _request_validation_exception_handler(request, exc):  # noqa
-        if _is_stream_route(request):
-            return _stream_error_response(
-                422,
-                "Request validation failed",
-                detail=jsonable_encoder(exc.errors()),
-            )
-        return await request_validation_exception_handler(request, exc)
-
-    @application.exception_handler(HTTPException)
-    async def _http_exception_handler(request, exc):  # noqa
-        headers = getattr(exc, "headers", None)
-        if _is_stream_route(request):
-            return _stream_error_response(exc.status_code, exc.detail, headers=headers)
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "status": exc.status_code,
-                "message": exc.detail,
-                "is_middleware_error": True,
-            },
-            headers=headers,
-        )
-
-    @application.exception_handler(Exception)
-    async def _general_exception_handler(request, exc):  # noqa
-        if getattr(request.state, "normalize_plugin_errors", False):
-            error: dict[str, Any] = dict(format_plugin_error(exc))
-        else:
-            error = {"status": status.HTTP_500_INTERNAL_SERVER_ERROR, "message": safe_error_message(exc)}
-        if _is_stream_route(request):
-            return _stream_error_response(error["status"], error["message"], code=error.get("code"))
-        error["timestamp"] = pytz.timezone("Asia/Shanghai").localize(datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
-        return JSONResponse(
-            status_code=error["status"],
-            content=error,
-        )
-
-    async def log_response(request: Request, call_next: Callable) -> Any:  # pragma: no cover
-        response = await call_next(request)
-        if (
-            not request.url.path.startswith(API_PRE_STR)
-            or request.url.path in [DOCS_URL, OPENAPI_URL, *settings.server.excluded_log_paths]
-            or b"text/event-stream; charset=utf-8" in response.raw_headers[0]
-            or response.headers.get("X-Raw-Output", "False") == "True"
-        ):
-            return response
-        response_body = [chunk async for chunk in response.body_iterator]
-        response.body_iterator = iterate_in_threadpool(iter(response_body))
-        response_body = json.loads(response_body[0].decode())
-        timestamp = pytz.timezone("Asia/Shanghai").localize(datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
-        headers = {
-            key: value
-            for key, value in response.headers.items()
-            if key.lower() not in {"content-length", "content-type"}
-        }
-
-        if isinstance(response_body, dict) and response_body.get("is_middleware_error", False):
-            return JSONResponse(
-                status_code=status.HTTP_200_OK,
-                headers=headers,
-                content={
-                    "status": response_body["status"],
-                    "message": response_body["message"],
-                    "timestamp": timestamp,
-                },
-            )
-        return JSONResponse(
-            status_code=response.status_code,
-            headers=headers,
-            content={
-                "status": response.status_code,
-                "message": "success" if response.status_code == 200 else "unexpected code",
-                "timestamp": timestamp,
-                "data": response_body,
-            },
-        )
-
-    application.add_middleware(BaseHTTPMiddleware, dispatch=log_response)
     application.add_middleware(
         CORSMiddleware,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    return application

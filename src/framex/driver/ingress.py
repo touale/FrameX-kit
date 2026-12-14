@@ -1,5 +1,4 @@
 import inspect
-import os
 import re
 from collections.abc import AsyncIterable, Callable
 from typing import Any
@@ -11,10 +10,10 @@ from starlette.concurrency import iterate_in_threadpool
 from starlette.routing import Route
 
 from framex.adapter import get_adapter
-from framex.config import settings
+from framex.config import Engine, settings
 from framex.consts import BACKEND_NAME, CACHE_STATUS_HEADER, PROXY_PLUGIN_NAME, CacheStatus
-from framex.driver.application import create_fastapi_application
-from framex.driver.auth import api_key_header, auth_jwt
+from framex.driver import api_key_header
+from framex.driver._responses import create_ingress_app
 from framex.driver.cache import request_cache
 from framex.driver.decorator import api_ingress
 from framex.driver.errors import format_plugin_error
@@ -23,17 +22,23 @@ from framex.plugin.model import ApiType, PluginApi, RuntimePluginInfo
 from framex.utils import StreamEnventType, escape_tag, make_stream_event, shorten_str
 from framex.utils.common import safe_error_message
 
-app = create_fastapi_application()
+if settings.server.engine is Engine.RAY:
+    # Ray captures the public app when decorating APIIngress.
+    from framex.driver.application import create_fastapi_application
+
+    app = create_fastapi_application()
+else:
+    # Only the local host adds public routes in framex.run().
+    app = create_ingress_app()
 
 
-@app.get("/health")
-async def health() -> str:
-    return "ok"
+def verify_api_key(request: Request, path: str, auth_keys: list[str] | None, api_key: str | None) -> None:
+    from framex.driver.auth import auth_jwt
+    from framex.log import logger
 
-
-@app.get("/version")
-async def version() -> str:
-    return settings.server.reversion or os.getenv("REVERSION") or "unknown"
+    if auth_keys is not None and api_key not in auth_keys and not auth_jwt(request):
+        logger.opt(colors=True).error(f"<r>Unauthorized access attempt for API({path})</r>")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid API Key for API({path})")
 
 
 @api_ingress(app=app, name=BACKEND_NAME)
@@ -120,12 +125,11 @@ class APIIngress:
             normalize_plugin_errors = handle.deployment_name != PROXY_PLUGIN_NAME
 
             def _verify_api_key(request: Request, api_key: str | None = Depends(api_key_header)) -> None:
-                if auth_keys is not None and (api_key is None or api_key not in auth_keys) and (not auth_jwt(request)):
-                    logger.opt(colors=True).error(f"<r>Unauthorized access attempt for API({path})</r>")
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail=f"Invalid API Key for API({path})",
-                    )
+                authorized = request.scope.get("framex.authorized_route")
+                if authorized is None:
+                    verify_api_key(request, path, auth_keys, api_key)
+                elif authorized != path:
+                    raise HTTPException(status.HTTP_403_FORBIDDEN)
 
             async def route_handler(**request_kwargs: Any) -> Any:
                 framex_request: Request = request_kwargs.pop(framex_request_param)
@@ -250,9 +254,11 @@ class APIIngress:
             name = f"{name}_"
         return name
 
-    @app.get("/ping")
-    async def inner(self) -> str:  # pragma: no cover
-        return "pong"
+    if settings.server.engine is Engine.RAY:
+        # Serve needs a class-bound route to associate the app with this replica.
+        @app.get("/ping")
+        async def inner(self) -> str:  # pragma: no cover
+            return "pong"
 
     def __repr__(self):
         return BACKEND_NAME

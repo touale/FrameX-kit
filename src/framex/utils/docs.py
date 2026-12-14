@@ -56,43 +56,46 @@ def extract_docs_action_response_open_url(response_text: str, path: str) -> str 
 
 
 def _build_plugin_status_html(plugin_infos: Mapping[str, RuntimePluginInfo] | None) -> str:
-    infos = list((plugin_infos or {}).values())
-    failed_plugins = sorted(
-        (plugin_info for plugin_info in infos if plugin_info.load_error),
-        key=lambda plugin_info: plugin_info.plugin_id,
-    )
-    loaded_count = len(infos) - len(failed_plugins)
-    summary = f"Plugins: {loaded_count} loaded · {len(failed_plugins)} failed"
+    items = []
+    failed = pending = 0
+    for info in sorted((plugin_infos or {}).values(), key=lambda info: info.plugin_id):
+        state = info.status or ("FAILED" if info.load_error else "READY")
+        if state in {"FAILED", "TIMEOUT"}:
+            failed += 1
+        elif state in {"DISCOVERED", "STARTING"}:
+            pending += 1
+        items.append(
+            '<li class="docs-plugin-item">'
+            f'<code class="docs-plugin-name" data-status="{state}">{html.escape(info.plugin_id)}</code>'
+            f"<span><strong>{state}</strong> {html.escape(info.load_error or '')}</span>"
+            "</li>"
+        )
+
+    loaded_count = len(items) - failed - pending
+    pending_text = f" · {pending} starting" if pending else ""
+    summary = f"Plugins: {loaded_count} loaded{pending_text} · {failed} failed"
     overview = (
         '<span class="docs-plugin-overview">'
         '<span class="docs-status-label">Plugins</span>'
         '<span class="docs-plugin-counts">'
         f'<span class="docs-plugin-loaded">{loaded_count} loaded</span>'
+        f"{pending_text}"
         '<span class="docs-status-separator" aria-hidden="true"> · </span>'
-        f'<span class="{"docs-plugin-failed" if failed_plugins else "docs-plugin-empty"}">'
-        f"{len(failed_plugins)} failed</span>"
+        f'<span class="{"docs-plugin-failed" if failed else "docs-plugin-empty"}">'
+        f"{failed} failed</span>"
         "</span></span>"
     )
-    if not failed_plugins:
+    if not items:
         return (
             f'<div id="docs-plugin-status" class="docs-plugin-status" aria-label="{summary}">'
             f'<div class="docs-runtime-header">{overview}</div>'
             "</div>"
         )
 
-    failure_items = "".join(
-        (
-            '<li class="docs-plugin-failure">'
-            f'<code class="docs-plugin-failure-name">{html.escape(plugin_info.plugin_id)}</code>'
-            f'<span class="docs-plugin-failure-message">{html.escape(plugin_info.load_error or "")}</span>'
-            "</li>"
-        )
-        for plugin_info in failed_plugins
-    )
     return (
-        '<details id="docs-plugin-status" class="docs-plugin-status docs-plugin-status-failed">'
+        '<details id="docs-plugin-status" class="docs-plugin-status">'
         f'<summary class="docs-runtime-header" aria-label="{summary}">{overview}</summary>'
-        f'<ul class="docs-plugin-failures">{failure_items}</ul>'
+        f'<ul class="docs-plugin-list">{"".join(items)}</ul>'
         "</details>"
     )
 
@@ -211,16 +214,16 @@ def build_swagger_ui_html(
             display: none;
         }}
 
-        .swagger-ui .docs-plugin-status-failed > summary {{
+        .swagger-ui details.docs-plugin-status > summary {{
             cursor: pointer;
         }}
 
-        .swagger-ui .docs-plugin-status-failed > summary:hover .docs-plugin-failed {{
+        .swagger-ui details.docs-plugin-status > summary:hover .docs-plugin-failed {{
             text-decoration: underline;
             text-underline-offset: 3px;
         }}
 
-        .swagger-ui .docs-plugin-status-failed > summary:focus-visible {{
+        .swagger-ui details.docs-plugin-status > summary:focus-visible {{
             outline: 2px solid var(--fx-link);
             outline-offset: 3px;
         }}
@@ -264,7 +267,7 @@ def build_swagger_ui_html(
             color: #667085;
         }}
 
-        .swagger-ui .docs-plugin-status-failed .docs-plugin-overview::after {{
+        .swagger-ui details.docs-plugin-status .docs-plugin-overview::after {{
             align-self: center;
             width: 6px;
             height: 6px;
@@ -276,11 +279,11 @@ def build_swagger_ui_html(
             transition: transform 120ms ease;
         }}
 
-        .swagger-ui .docs-plugin-status-failed[open] .docs-plugin-overview::after {{
+        .swagger-ui details.docs-plugin-status[open] .docs-plugin-overview::after {{
             transform: rotate(225deg);
         }}
 
-        .swagger-ui .docs-plugin-failures {{
+        .swagger-ui .docs-plugin-list {{
             width: 100%;
             box-sizing: border-box;
             margin: 8px 0 0;
@@ -291,7 +294,7 @@ def build_swagger_ui_html(
             background: var(--fx-card);
         }}
 
-        .swagger-ui .docs-plugin-failures > li {{
+        .swagger-ui .docs-plugin-list > li {{
             display: grid;
             grid-template-columns: minmax(100px, 180px) minmax(0, 1fr);
             gap: 3px 12px;
@@ -303,17 +306,25 @@ def build_swagger_ui_html(
             overflow-wrap: anywhere;
         }}
 
-        .swagger-ui .docs-plugin-failure + .docs-plugin-failure {{
+        .swagger-ui .docs-plugin-item + .docs-plugin-item {{
             margin-top: 4px;
         }}
 
-        .swagger-ui .docs-plugin-failures .docs-plugin-failure-name {{
+        .swagger-ui .docs-plugin-list .docs-plugin-name {{
             padding: 0;
             background: transparent;
             color: #b42318;
             font-size: 12px;
             font-weight: 500;
             letter-spacing: normal;
+        }}
+
+        .swagger-ui .docs-plugin-name[data-status="READY"] {{
+            color: #067647;
+        }}
+
+        .swagger-ui .docs-plugin-name:is([data-status="STARTING"], [data-status="DISCOVERED"]) {{
+            color: #93370d;
         }}
 
         .swagger-ui .info .title {{
@@ -684,7 +695,7 @@ def build_swagger_ui_html(
                 border: 0;
             }}
 
-            .swagger-ui .docs-plugin-failures > li {{
+            .swagger-ui .docs-plugin-list > li {{
                 grid-template-columns: 1fr;
             }}
 

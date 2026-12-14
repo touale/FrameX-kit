@@ -157,6 +157,7 @@ def on_proxy() -> Callable:
 
         full_func_name = f"{func.__module__}.{func.__name__}"
 
+        @functools.wraps(func)
         async def safe_callable(*args: Any, **kwargs: Any) -> Any:
             try:
                 return await func(*args, **kwargs)
@@ -186,9 +187,8 @@ def on_proxy() -> Callable:
             if args:  # pragma: no cover
                 raise TypeError(f"The proxy function '{func.__name__}' only supports keyword arguments.")
 
-            from framex.plugins.proxy.config import settings as proxy_settings
-
-            proxy_func_set = set(chain.from_iterable(proxy_settings.proxy_functions.values()))
+            proxy_functions = settings.plugins.get("proxy", {}).get("proxy_functions", {})
+            proxy_func_set = set(chain.from_iterable(proxy_functions.values()))
             if full_func_name not in proxy_func_set:
                 return await func(**kwargs)
 

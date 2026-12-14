@@ -173,7 +173,7 @@ Call the consumer API:
 curl "http://127.0.0.1:8080/api/v1/consumer?message=hello"
 ```
 
-`required_remote_apis` keeps plugin dependencies explicit. It can reference HTTP APIs such as `/api/v1/foo`, or internal function APIs such as `echo.EchoPlugin.confess` when a plugin exposes a function-only API.
+HTTP paths such as `/api/v1/foo` work across all engines. Named function APIs such as `echo.EchoPlugin.confess` work across plugins in `single` and `ray`, and within one worker in `exec` and `forkserver`.
 
 ## CLI
 
@@ -187,7 +187,7 @@ Common options:
 - `--port`
 - `--load-plugins`
 - `--load-builtin-plugins`
-- `--use-ray / --no-use-ray`
+- `--engine single|exec|forkserver|ray`
 - `--enable-proxy / --no-enable-proxy`
 - `--dashboard-host`
 - `--dashboard-port`
@@ -250,7 +250,8 @@ load_plugins = ["your_project.plugins.foo"]
 [server]
 host = "127.0.0.1"
 port = 8080
-use_ray = false
+engine = "single"
+plugin_startup_timeout = 60
 enable_proxy = false
 
 [plugins.foo]
@@ -263,6 +264,19 @@ Nested environment variables are supported:
 export SERVER__PORT=9000
 export SERVER__ENABLE_PROXY=true
 ```
+
+### Execution engines
+
+| `server.engine`    | When to use it                                                                                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `single` (default) | Debug plugins in the FastAPI process and step through calls between plugins. Startup waits for every loaded deployment. A blocked plugin can stall the server. |
+| `exec`             | Isolate each plugin in a fresh Python interpreter. The host starts independently of the workers.                                                               |
+| `forkserver`       | Use isolated workers on Linux with a separate preloader to share memory for common dependencies.                                                               |
+| `ray`              | Deploy with Ray Serve using the optional Ray dependencies.                                                                                                     |
+
+Select an engine with `SERVER__ENGINE=exec`, `framex run --engine exec` or `framex.run(engine="exec")`. An explicit CLI or Python argument overrides the configured engine. Restart the service to switch engines. Only `exec` and `forkserver` apply `plugin_startup_timeout` (60 seconds by default).
+
+**Migration** — Replace `use_ray = true` with `engine = "ray"`. To keep local process isolation, replace `use_ray = false` and `local_process_start_method` with `engine = "exec"` or `engine = "forkserver"`. Removing both options without selecting an engine enables single-process execution. Replace `--use-ray` and `--no-use-ray` with `--engine`. In Python, change `framex.run(use_ray=True)` to `framex.run(engine="ray")`. Replace `SERVER__USE_RAY` and `SERVER__LOCAL_PROCESS_START_METHOD` with `SERVER__ENGINE`. See [Plugin loading and startup](book/src/basic_usage/plugin_loading_&_startup.md#execution-engines).
 
 ## Documentation
 

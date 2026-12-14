@@ -7,13 +7,12 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
-from fastapi.security import APIKeyHeader
 from starlette.requests import Request
 
 from framex.config import settings
 from framex.consts import AUTH_COOKIE_NAME, DOCS_URL, OAUTH_STATE_COOKIE_NAME
+from framex.driver import api_key_header
 
-api_key_header = APIKeyHeader(name="Authorization", auto_error=False)
 SESSION_LIFETIME = timedelta(hours=24)
 OAUTH_STATE_LIFETIME = timedelta(minutes=10)
 OAUTH_REDIRECT_MAX_LENGTH = 2048

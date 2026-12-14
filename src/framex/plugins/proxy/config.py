@@ -6,7 +6,7 @@ from framex.config import AuthConfig
 from framex.consts import OPENAPI_URL
 from framex.plugin import get_plugin_config
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 class ProxyUrlRuleConfig(BaseModel):

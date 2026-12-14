@@ -140,7 +140,5 @@ def create_pydantic_model(
 
 def format_proxy_params(**kwargs: Any) -> str:
     if (model := kwargs.get("model")) and isinstance(model, ProxyFuncHttpBody):
-        func_name = cache_decode(model.func_name)
-        data = cache_decode(model.data)
-        return str({"func_name": func_name, "data": data})
+        return str({"func_name": cache_decode(model.func_name, restore_types=False)})
     return str(kwargs)

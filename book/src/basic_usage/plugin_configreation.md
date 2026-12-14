@@ -34,7 +34,7 @@ load_plugins = ["your_project.plugins.foo"]
 [server]
 host = "127.0.0.1"
 port = 8080
-use_ray = false
+engine = "single"
 enable_proxy = false
 
 [plugins.foo]
@@ -58,7 +58,7 @@ In normal usage, the most important settings are:
 
 - `server.host`
 - `server.port`
-- `server.use_ray`
+- `server.engine` (default `single`, also accepts `exec`, `forkserver` and `ray`)
 - `server.enable_proxy`
 - `load_builtin_plugins`
 - `load_plugins`

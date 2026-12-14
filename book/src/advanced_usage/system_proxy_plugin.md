@@ -2,6 +2,8 @@
 
 The built-in `proxy` plugin has two core roles in FrameX, plus one more advanced extension point.
 
+In `single`, the proxy initializes in the host before other plugins. In `exec` and `forkserver`, it runs in its own process. Its routes appear after upstream discovery completes. Check the `proxy` row in `/docs` for the startup status. If discovery fails or exceeds `server.plugin_startup_timeout`, other plugins continue serving requests.
+
 ## Core Role 1: Add Upstream Services To Your Own API Surface
 
 If you already have an upstream FastAPI service or another FrameX service, the `proxy` plugin can pull that service into the current FrameX API surface.
