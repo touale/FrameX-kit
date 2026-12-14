@@ -248,8 +248,6 @@ def _check_isolation(plugins: Path) -> None:
         assert workers["rejected"].info.status == "FAILED"
         assert not (plugins / "executed").exists()
         docs = client.get("/docs").text
-        assert 'data-status="READY">echo</code>' in docs
-        assert 'data-status="READY">proxy</code>' in docs
         assert 'data-status="FAILED">not_installed</code>' in docs
         assert "Cannot locate plugin source: framex.plugins.not_installed" in docs
         assert "TIMEOUT" in docs

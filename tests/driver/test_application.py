@@ -92,9 +92,6 @@ class TestCreateFastAPIApplication:
 
         assert response.status_code == status.HTTP_200_OK
         assert "Plugins: 2 loaded · 1 failed" in response.text
-        assert 'data-status="READY">echo</code>' in response.text
-        assert 'data-status="READY">proxy</code>' in response.text
-        assert 'data-status="FAILED">failed</code>' in response.text
         assert "ImportError: unavailable" in response.text
 
 

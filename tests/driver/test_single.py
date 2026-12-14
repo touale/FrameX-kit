@@ -121,11 +121,8 @@ with TestClient(app) as client:
     body = {"func_name": cache_encode("consumer.owner"), "data": cache_encode({})}
     assert cache_decode(client.post(PROXY_FUNC_HTTP_PATH, json=body).json()["data"]) == os.getpid()
     assert not proxy.client.is_closed
-    docs = client.get("/docs").text
-    for name in ("alpha", "consumer", "echo", "proxy"):
-        assert f'data-status="READY">{name}</code>' in docs
-    for name in ("broken", "invalid"):
-        assert f'data-status="FAILED">{name}</code>' in docs
+    infos = app.state.plugin_info_map
+    assert {name for name, info in infos.items() if info.status == "FAILED"} == {"broken", "invalid"}
 assert proxy.client.is_closed
 """,
     )

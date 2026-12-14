@@ -57,24 +57,26 @@ def extract_docs_action_response_open_url(response_text: str, path: str) -> str 
 
 def _build_plugin_status_html(plugin_infos: Mapping[str, RuntimePluginInfo] | None) -> str:
     items = []
-    failed = pending = 0
+    loaded_count = failed = pending = 0
     for info in sorted((plugin_infos or {}).values(), key=lambda info: info.plugin_id):
         state = info.status or ("FAILED" if info.load_error else "READY")
-        if state in {"FAILED", "TIMEOUT"}:
-            failed += 1
-        elif state in {"DISCOVERED", "STARTING"}:
+        if state == "READY":
+            loaded_count += 1
+            continue
+        if state in {"DISCOVERED", "STARTING"}:
             pending += 1
-        detail = (
-            "" if state == "READY" else f"<span><strong>{state}</strong> {html.escape(info.load_error or '')}</span>"
-        )
+            label = "Loading plugins..."
+        else:
+            failed += 1
+            label = state
         items.append(
             '<li class="docs-plugin-item">'
             f'<code class="docs-plugin-name" data-status="{state}">{html.escape(info.plugin_id)}</code>'
-            f"{detail}</li>"
+            f"<span><strong>{label}</strong> {html.escape(info.load_error or '')}</span>"
+            "</li>"
         )
 
-    loaded_count = len(items) - failed - pending
-    pending_text = f" · {pending} starting" if pending else ""
+    pending_text = f" · {pending} loading" if pending else ""
     summary = f"Plugins: {loaded_count} loaded{pending_text} · {failed} failed"
     overview = (
         '<span class="docs-plugin-overview">'
@@ -319,11 +321,6 @@ def build_swagger_ui_html(
             font-size: 12px;
             font-weight: 500;
             letter-spacing: normal;
-        }}
-
-        .swagger-ui .docs-plugin-name[data-status="READY"] {{
-            grid-column: 1 / -1;
-            color: #067647;
         }}
 
         .swagger-ui .docs-plugin-name:is([data-status="STARTING"], [data-status="DISCOVERED"]) {{

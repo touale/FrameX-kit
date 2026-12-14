@@ -510,11 +510,7 @@ def test_build_swagger_ui_html_renders_loaded_plugin_count_without_failures():
     ).body.decode()  # type: ignore[union-attr]
 
     assert "Plugins: 2 loaded · 0 failed" in html_text
-    assert '<details id="docs-plugin-status"' in html_text
-    assert 'data-status="READY">with_api</code>' in html_text
-    assert 'data-status="READY">without_api</code>' in html_text
-    assert "<strong>READY</strong>" not in html_text
-    assert 'aria-label="Plugins: 2 loaded · 0 failed"' in html_text
+    assert '<details id="docs-plugin-status"' not in html_text
 
 
 def test_docs_shows_isolated_status_without_private_metadata():
@@ -522,14 +518,14 @@ def test_docs_shows_isolated_status_without_private_metadata():
         openapi_url="/api/v1/openapi.json",
         title="FrameX Docs",
         plugin_infos={
-            "one": RuntimePluginInfo(plugin_id="one", status="READY", repo_url="https://example.test/private"),
-            "two": RuntimePluginInfo(plugin_id="two", status="STARTING"),
+            "ready_plugin": RuntimePluginInfo(plugin_id="ready_plugin", status="READY"),
+            "two": RuntimePluginInfo(plugin_id="two", status="STARTING", repo_url="https://example.test/private"),
             "three": RuntimePluginInfo(plugin_id="<three>", status="TIMEOUT", load_error="Initialization timed out"),
         },
     ).body.decode()  # type: ignore[union-attr]
-    assert "Plugins: 1 loaded · 1 starting · 1 failed" in html_text
-    assert 'data-status="READY">one</code></li>' in html_text
-    assert "<strong>STARTING</strong>" in html_text
+    assert "Plugins: 1 loaded · 1 loading · 1 failed" in html_text
+    assert "ready_plugin" not in html_text
+    assert "Loading plugins..." in html_text
     assert "&lt;three&gt;" in html_text
     assert "<strong>TIMEOUT</strong> Initialization timed out" in html_text
     assert "example.test/private" not in html_text
