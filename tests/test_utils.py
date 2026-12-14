@@ -513,7 +513,7 @@ def test_build_swagger_ui_html_renders_loaded_plugin_count_without_failures():
     assert '<details id="docs-plugin-status"' in html_text
     assert 'data-status="READY">with_api</code>' in html_text
     assert 'data-status="READY">without_api</code>' in html_text
-    assert html_text.count("<strong>READY</strong>") == 2
+    assert "<strong>READY</strong>" not in html_text
     assert 'aria-label="Plugins: 2 loaded · 0 failed"' in html_text
 
 
@@ -528,6 +528,8 @@ def test_docs_shows_isolated_status_without_private_metadata():
         },
     ).body.decode()  # type: ignore[union-attr]
     assert "Plugins: 1 loaded · 1 starting · 1 failed" in html_text
+    assert 'data-status="READY">one</code></li>' in html_text
+    assert "<strong>STARTING</strong>" in html_text
     assert "&lt;three&gt;" in html_text
     assert "<strong>TIMEOUT</strong> Initialization timed out" in html_text
     assert "example.test/private" not in html_text

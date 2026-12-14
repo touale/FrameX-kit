@@ -64,11 +64,13 @@ def _build_plugin_status_html(plugin_infos: Mapping[str, RuntimePluginInfo] | No
             failed += 1
         elif state in {"DISCOVERED", "STARTING"}:
             pending += 1
+        detail = (
+            "" if state == "READY" else f"<span><strong>{state}</strong> {html.escape(info.load_error or '')}</span>"
+        )
         items.append(
             '<li class="docs-plugin-item">'
             f'<code class="docs-plugin-name" data-status="{state}">{html.escape(info.plugin_id)}</code>'
-            f"<span><strong>{state}</strong> {html.escape(info.load_error or '')}</span>"
-            "</li>"
+            f"{detail}</li>"
         )
 
     loaded_count = len(items) - failed - pending
@@ -320,6 +322,7 @@ def build_swagger_ui_html(
         }}
 
         .swagger-ui .docs-plugin-name[data-status="READY"] {{
+            grid-column: 1 / -1;
             color: #067647;
         }}
 
