@@ -67,13 +67,32 @@ class Provider(BasePlugin):
 
 _CONSUMER = """
 import os
+from functools import wraps
 from framex import on_proxy, register_proxy_func
 
 __plugin_meta__.required_remote_apis = ["/api/v1/provider", "/api/v1/echo"]
 
+class Session:
+    def __init__(self):
+        self.pid = os.getpid()
+
+class Lookup(BaseModel):
+    value: int
+
+def inject_session(name):
+    def decorate(func):
+        @wraps(func)
+        async def wrapped(**kwargs):
+            kwargs.setdefault(name, Session())
+            return await func(**kwargs)
+        return wrapped
+    return decorate
+
 @on_proxy()
-async def owner_pid():
-    return os.getpid()
+@inject_session("primary")
+@inject_session("secondary")
+async def owner_pid(primary: Session, secondary: Session, lookup: Lookup, **kwargs):
+    return [isinstance(primary, Session), secondary.pid, lookup.value]
 
 @on_register()
 class Consumer(BasePlugin):
@@ -173,9 +192,16 @@ def _check_isolation(plugins: Path) -> None:
             for path in (PROXY_FUNC_HTTP_PATH, "/api/v1/upload"):
                 assert direct.post(f"{echo.url}/invoke", json={**payload, "path": path}).status_code == 403
         headers = {"Authorization": "sample-api-key"}
-        body = {"func_name": cache_encode("plugins.consumer.owner_pid"), "data": cache_encode({})}
+        body = {
+            "func_name": cache_encode("plugins.consumer.owner_pid"),
+            "data": cache_encode({"lookup": {"value": "7"}}),
+        }
         response = client.post(PROXY_FUNC_HTTP_PATH, headers=headers, json=body)
-        assert cache_decode(response.json()["data"]) == workers["consumer"].process.pid
+        assert cache_decode(response.json()["data"]) == [True, workers["consumer"].process.pid, 7]
+        # Even a callback accepting **kwargs must not accept a caller-supplied session.
+        override = cache_encode({"lookup": {"value": 7}, "primary": "override"})
+        rejected = client.post(PROXY_FUNC_HTTP_PATH, headers=headers, json={**body, "data": override})
+        assert rejected.json()["status"] == 500
         assert client.post("/api/v1/provider", json={"value": 2}).json()["status"] == 401
         assert (
             client.post(
