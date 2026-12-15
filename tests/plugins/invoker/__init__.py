@@ -12,11 +12,10 @@ __plugin_meta__ = PluginMetadata(
     url="https://github.com/touale/FrameX-kit",
     required_remote_apis=[
         "/api/v1/echo",
-        "echo.EchoPlugin.confess",
         "/api/v1/echo_stream",
         "/api/v1/echo_model",
         "/api/v1/alias/info",
-        "alias_model.AliasDemoPlugin.get_user_info",
+        "/api/v1/proxy/mock/value",
     ],
 )
 
@@ -52,8 +51,6 @@ class InvokerPlugin(BasePlugin):
         def extract_content(chunk: str) -> str:
             return chunk.split('"content": "')[-1].split('"')[0]
 
-        call_back = lambda x: "hello" + x  # noqa
-
         # Call the remote sleep function
         remote_res = (
             await self.remote_sleep.remote()
@@ -65,19 +62,19 @@ class InvokerPlugin(BasePlugin):
         echo = await self._call_remote_api("/api/v1/echo", message=message)
         stream = await self._call_remote_api("/api/v1/echo_stream", message=message)
         stream_text = "".join([extract_content(c) for c in stream if "message_chunk" in c])
-        confess = await self._call_remote_api("echo.EchoPlugin.confess", message=message, call_back=call_back)
         echo_model = await self._call_remote_api(
             "/api/v1/echo_model", message=message, model={"id": 1, "name": "test name"}
         )
         alias_user_info = await self._call_remote_api("/api/v1/alias/info")
-        alias_func_user_info = await self._call_remote_api("alias_model.AliasDemoPlugin.get_user_info")
 
         return [
             echo,
             stream_text,
-            confess,
             echo_model,
             remote_res,
             alias_user_info,
-            alias_func_user_info,
         ]
+
+    @on_request("/evoke_proxy")
+    async def evoke_proxy(self) -> Any:
+        return await self._call_remote_api("/api/v1/proxy/mock/value")

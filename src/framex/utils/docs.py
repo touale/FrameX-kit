@@ -56,43 +56,50 @@ def extract_docs_action_response_open_url(response_text: str, path: str) -> str 
 
 
 def _build_plugin_status_html(plugin_infos: Mapping[str, RuntimePluginInfo] | None) -> str:
-    infos = list((plugin_infos or {}).values())
-    failed_plugins = sorted(
-        (plugin_info for plugin_info in infos if plugin_info.load_error),
-        key=lambda plugin_info: plugin_info.plugin_id,
-    )
-    loaded_count = len(infos) - len(failed_plugins)
-    summary = f"Plugins: {loaded_count} loaded · {len(failed_plugins)} failed"
+    items = []
+    loaded_count = failed = pending = 0
+    for info in sorted((plugin_infos or {}).values(), key=lambda info: info.plugin_id):
+        state = info.status or ("FAILED" if info.load_error else "READY")
+        if state == "READY":
+            loaded_count += 1
+            continue
+        if state in {"DISCOVERED", "STARTING"}:
+            pending += 1
+            label = "Loading plugins..."
+        else:
+            failed += 1
+            label = state
+        items.append(
+            '<li class="docs-plugin-item">'
+            f'<code class="docs-plugin-name" data-status="{state}">{html.escape(info.plugin_id)}</code>'
+            f"<span><strong>{label}</strong> {html.escape(info.load_error or '')}</span>"
+            "</li>"
+        )
+
+    pending_text = f" · {pending} loading" if pending else ""
+    summary = f"Plugins: {loaded_count} loaded{pending_text} · {failed} failed"
     overview = (
         '<span class="docs-plugin-overview">'
         '<span class="docs-status-label">Plugins</span>'
         '<span class="docs-plugin-counts">'
         f'<span class="docs-plugin-loaded">{loaded_count} loaded</span>'
+        f"{pending_text}"
         '<span class="docs-status-separator" aria-hidden="true"> · </span>'
-        f'<span class="{"docs-plugin-failed" if failed_plugins else "docs-plugin-empty"}">'
-        f"{len(failed_plugins)} failed</span>"
+        f'<span class="{"docs-plugin-failed" if failed else "docs-plugin-empty"}">'
+        f"{failed} failed</span>"
         "</span></span>"
     )
-    if not failed_plugins:
+    if not items:
         return (
             f'<div id="docs-plugin-status" class="docs-plugin-status" aria-label="{summary}">'
             f'<div class="docs-runtime-header">{overview}</div>'
             "</div>"
         )
 
-    failure_items = "".join(
-        (
-            '<li class="docs-plugin-failure">'
-            f'<code class="docs-plugin-failure-name">{html.escape(plugin_info.plugin_id)}</code>'
-            f'<span class="docs-plugin-failure-message">{html.escape(plugin_info.load_error or "")}</span>'
-            "</li>"
-        )
-        for plugin_info in failed_plugins
-    )
     return (
-        '<details id="docs-plugin-status" class="docs-plugin-status docs-plugin-status-failed">'
+        '<details id="docs-plugin-status" class="docs-plugin-status">'
         f'<summary class="docs-runtime-header" aria-label="{summary}">{overview}</summary>'
-        f'<ul class="docs-plugin-failures">{failure_items}</ul>'
+        f'<ul class="docs-plugin-list">{"".join(items)}</ul>'
         "</details>"
     )
 
@@ -160,20 +167,22 @@ def build_swagger_ui_html(
             margin: 0 0 14px 0;
         }}
 
-        .swagger-ui .info.docs-info-with-logout {{
-            position: relative;
-            padding-right: 116px;
+        .swagger-ui .docs-header-actions {{
+            float: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
         }}
 
         .swagger-ui .docs-logout-form {{
-            position: absolute;
-            top: 0;
-            right: 0;
             margin: 0;
         }}
 
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize,
         .swagger-ui .docs-logout-button {{
             appearance: none;
+            margin: 0;
             border: 1px solid #fda29b;
             border-radius: 8px;
             background: #fff;
@@ -181,8 +190,31 @@ def build_swagger_ui_html(
             padding: 7px 12px;
             font-size: 12.5px;
             font-weight: 600;
+            line-height: 16px;
             cursor: pointer;
             box-shadow: var(--fx-shadow);
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize {{
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #067647;
+            border-color: #75e0a7;
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize span {{
+            padding: 0;
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize svg {{
+            width: 16px;
+            height: 16px;
+            color: inherit;
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize:is(:hover, .locked) {{
+            background: #ecfdf3;
         }}
 
         .swagger-ui .docs-logout-button:hover {{
@@ -211,16 +243,16 @@ def build_swagger_ui_html(
             display: none;
         }}
 
-        .swagger-ui .docs-plugin-status-failed > summary {{
+        .swagger-ui details.docs-plugin-status > summary {{
             cursor: pointer;
         }}
 
-        .swagger-ui .docs-plugin-status-failed > summary:hover .docs-plugin-failed {{
+        .swagger-ui details.docs-plugin-status > summary:hover .docs-plugin-failed {{
             text-decoration: underline;
             text-underline-offset: 3px;
         }}
 
-        .swagger-ui .docs-plugin-status-failed > summary:focus-visible {{
+        .swagger-ui details.docs-plugin-status > summary:focus-visible {{
             outline: 2px solid var(--fx-link);
             outline-offset: 3px;
         }}
@@ -264,7 +296,7 @@ def build_swagger_ui_html(
             color: #667085;
         }}
 
-        .swagger-ui .docs-plugin-status-failed .docs-plugin-overview::after {{
+        .swagger-ui details.docs-plugin-status .docs-plugin-overview::after {{
             align-self: center;
             width: 6px;
             height: 6px;
@@ -276,11 +308,11 @@ def build_swagger_ui_html(
             transition: transform 120ms ease;
         }}
 
-        .swagger-ui .docs-plugin-status-failed[open] .docs-plugin-overview::after {{
+        .swagger-ui details.docs-plugin-status[open] .docs-plugin-overview::after {{
             transform: rotate(225deg);
         }}
 
-        .swagger-ui .docs-plugin-failures {{
+        .swagger-ui .docs-plugin-list {{
             width: 100%;
             box-sizing: border-box;
             margin: 8px 0 0;
@@ -291,7 +323,7 @@ def build_swagger_ui_html(
             background: var(--fx-card);
         }}
 
-        .swagger-ui .docs-plugin-failures > li {{
+        .swagger-ui .docs-plugin-list > li {{
             display: grid;
             grid-template-columns: minmax(100px, 180px) minmax(0, 1fr);
             gap: 3px 12px;
@@ -303,17 +335,21 @@ def build_swagger_ui_html(
             overflow-wrap: anywhere;
         }}
 
-        .swagger-ui .docs-plugin-failure + .docs-plugin-failure {{
+        .swagger-ui .docs-plugin-item + .docs-plugin-item {{
             margin-top: 4px;
         }}
 
-        .swagger-ui .docs-plugin-failures .docs-plugin-failure-name {{
+        .swagger-ui .docs-plugin-list .docs-plugin-name {{
             padding: 0;
             background: transparent;
             color: #b42318;
             font-size: 12px;
             font-weight: 500;
             letter-spacing: normal;
+        }}
+
+        .swagger-ui .docs-plugin-name:is([data-status="STARTING"], [data-status="DISCOVERED"]) {{
+            color: #93370d;
         }}
 
         .swagger-ui .info .title {{
@@ -363,9 +399,9 @@ def build_swagger_ui_html(
             margin: 0 0 8px 0;
         }}
 
-        .swagger-ui .scheme-container .auth-wrapper,
-        .swagger-ui .scheme-container .authorize {{
-            display: none !important;
+        /* Show the native Authorize control only after it moves into the header. */
+        .swagger-ui .scheme-container .auth-wrapper {{
+            display: none;
         }}
 
         .swagger-ui .opblock-tag-section {{
@@ -666,13 +702,9 @@ def build_swagger_ui_html(
         }}
 
         @media (max-width: 900px) {{
-            .swagger-ui .info.docs-info-with-logout {{
-                padding-right: 0;
-            }}
-
-            .swagger-ui .docs-logout-form {{
-                position: static;
-                margin-top: 10px;
+            .swagger-ui .info .docs-header-actions {{
+                float: none;
+                margin-bottom: 16px;
             }}
 
             .swagger-ui .docs-runtime-header {{
@@ -684,7 +716,7 @@ def build_swagger_ui_html(
                 border: 0;
             }}
 
-            .swagger-ui .docs-plugin-failures > li {{
+            .swagger-ui .docs-plugin-list > li {{
                 grid-template-columns: 1fr;
             }}
 
@@ -714,6 +746,7 @@ def build_swagger_ui_html(
     <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.32.15/swagger-ui-standalone-preset.js"></script>
     <script>
         let swaggerReady = false;
+        let apiKeyEnabled = false;
         const docsActionButtons = {docs_action_buttons};
         const logoutEnabled = {logout_enabled};
 
@@ -1024,14 +1057,33 @@ def build_swagger_ui_html(
             syncToolbarText();
         }}
 
-        function insertLogoutButton() {{
-            if (!swaggerReady || !logoutEnabled || document.getElementById("docs-logout-form")) return;
+        function hasApiKeyOperations() {{
+            const spec = window.ui.specSelectors;
+            const apiKeys = spec.securityDefinitions()?.filter((scheme) => scheme.get("type") === "apiKey");
+            if (!apiKeys?.size) return false;
+
+            const defaults = spec.security();
+            return spec.operations().some((operation) => {{
+                const security = operation.getIn(["operation", "security"], defaults);
+                return security.some((requirement) => requirement.some((_, name) => apiKeys.has(name)));
+            }});
+        }}
+
+        function insertHeaderActions() {{
+            if (!swaggerReady || (!apiKeyEnabled && !logoutEnabled)) return;
+            if (document.querySelector(".docs-header-actions")) return;
 
             const info = document.querySelector(".swagger-ui .info");
-            if (!info) return;
+            const auth = document.querySelector(".swagger-ui .scheme-container .auth-wrapper");
+            if (!info || (apiKeyEnabled && !auth)) return;
 
+            const actions = document.createElement("div");
+            actions.className = "docs-header-actions";
+            info.prepend(actions);
+            if (apiKeyEnabled) actions.appendChild(auth);
+
+            if (!logoutEnabled) return;
             const form = document.createElement("form");
-            form.id = "docs-logout-form";
             form.className = "docs-logout-form";
             form.method = "post";
             form.action = "{LOGOUT_URL}";
@@ -1045,8 +1097,7 @@ def build_swagger_ui_html(
             button.textContent = "Sign out";
             form.appendChild(button);
 
-            info.classList.add("docs-info-with-logout");
-            info.appendChild(form);
+            actions.appendChild(form);
         }}
 
         function insertPluginStatus() {{
@@ -1113,7 +1164,7 @@ def build_swagger_ui_html(
                         }}
 
                         const releaseDate = formatReleaseDate(data.released_at);
-                        link.textContent = "⬆️ 发现新版本: " + data.latest_version
+                        link.textContent = "⬆️ Update: " + data.latest_version
                             + (releaseDate ? " (" + releaseDate + ")" : "");
                         if (data.repo_url) {{
                             link.href = data.repo_url;
@@ -1152,6 +1203,7 @@ def build_swagger_ui_html(
             url: "{openapi_url}",
             dom_id: "#swagger-ui",
             deepLinking: false,
+            persistAuthorization: false,
             docExpansion: "none",
             defaultModelsExpandDepth: -1,
             displayRequestDuration: true,
@@ -1161,8 +1213,9 @@ def build_swagger_ui_html(
             ],
             layout: "BaseLayout",
             onComplete: function() {{
+                apiKeyEnabled = hasApiKeyOperations();
                 swaggerReady = true;
-                insertLogoutButton();
+                insertHeaderActions();
                 insertPluginStatus();
                 insertToolbar();
                 hydrateLatestReleaseLinks();
@@ -1170,7 +1223,12 @@ def build_swagger_ui_html(
         }});
 
         const observer = new MutationObserver(() => {{
-            insertLogoutButton();
+            insertHeaderActions();
+            const keyInput = document.querySelector(".swagger-ui .dialog-ux #api_key_value");
+            if (keyInput && keyInput.type !== "password") {{
+                keyInput.type = "password";
+                keyInput.autocomplete = "off";
+            }}
             insertPluginStatus();
             insertToolbar();
             syncToolbarText();

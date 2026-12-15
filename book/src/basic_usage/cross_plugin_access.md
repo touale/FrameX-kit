@@ -31,7 +31,6 @@ __plugin_meta__ = PluginMetadata(
         "/api/v1/echo",
         "/api/v1/echo_model",
         "/api/v1/echo_stream",
-        "echo.EchoPlugin.confess",
     ],
 )
 ```
@@ -39,7 +38,7 @@ __plugin_meta__ = PluginMetadata(
 `required_remote_apis` can contain:
 
 - HTTP paths such as `/api/v1/echo`
-- function API names such as `echo.EchoPlugin.confess`
+- function API names across plugins in `single` and `ray`, or within a single isolated worker
 
 This declaration gives FrameX a stable contract for dependency resolution.
 
@@ -67,7 +66,11 @@ Use an HTTP path when the target capability is naturally exposed as a route:
 - `/api/v1/echo_model`
 - `/api/v1/echo_stream`
 
-Use a function API name when the target capability is internal-only and should not be exposed as a public HTTP route:
+In `single`, plugins call each other directly in the same process. In `exec` and `forkserver`, each plugin, including each built-in, has a dedicated process. Use HTTP paths and JSON-compatible values to call other plugins. Named function dependencies across local workers fail at startup.
+
+On the first call to another isolated worker, the supervisor checks the declared path and the target's readiness. It issues a short-lived credential scoped to the calling worker, target worker and exact API path. Calls then go directly to the target over a private loopback connection. The supervisor notifies peers on exit. A failed call clears the cached destination and FrameX never automatically replays the request. Proxy mappings and registered proxy functions still go through the supervisor.
+
+For calls within the same process or on Ray, an internal API can use a function name such as:
 
 - `echo.EchoPlugin.confess`
 
@@ -192,7 +195,6 @@ __plugin_meta__ = PluginMetadata(
     url="https://github.com/touale/FrameX-kit",
     required_remote_apis=[
         "/api/v1/echo",
-        "echo.EchoPlugin.confess",
         "/api/v1/echo_model",
     ],
 )
@@ -206,14 +208,13 @@ class InvokerPlugin(BasePlugin):
     @on_request("/evoke_echo", methods=["GET"])
     async def evoke(self, message: str) -> dict[str, Any]:
         echo = await call_plugin_api("/api/v1/echo", message=message)
-        confess = await call_plugin_api("echo.EchoPlugin.confess", message=message)
         echo_model = await call_plugin_api(
             "/api/v1/echo_model",
-            model={"text": message},
+            message=message,
+            model={"id": 1, "name": message},
         )
         return {
             "echo": echo,
-            "confess": confess,
             "echo_model": echo_model,
         }
 ```

@@ -1,71 +1,138 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" fill="none">
-  <rect width="1280" height="780" fill="#F8FAFC"/>
-  <rect x="24" y="24" width="1232" height="732" rx="24" fill="#FFFFFF" stroke="#E2E8F0"/>
-
-  <text x="640" y="70" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="700">FrameX Architecture</text>
-  <text x="640" y="98" text-anchor="middle" fill="#64748B" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="500">Core components and external boundaries in src/framex</text>
-
-  <rect x="64" y="168" width="220" height="492" rx="22" fill="#F8FAFC" stroke="#E2E8F0"/>
-  <rect x="88" y="152" width="148" height="30" rx="15" fill="#E2E8F0"/>
-  <text x="162" y="172" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">PLUGIN LAYER</text>
-
-  <rect x="86" y="242" width="176" height="104" rx="18" fill="#F8FBFF" stroke="#BFDBFE"/>
-  <text x="174" y="300" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700">User Plugins</text>
-
-  <rect x="86" y="390" width="176" height="160" rx="18" fill="#F5FBF7" stroke="#B7E4C7"/>
-  <text x="174" y="446" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">System Plugins</text>
-  <rect x="112" y="478" width="48" height="24" rx="12" fill="#E2E8F0"/>
-  <text x="136" y="494" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">echo</text>
-  <rect x="168" y="478" width="56" height="24" rx="12" fill="#E2E8F0"/>
-  <text x="196" y="494" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">proxy</text>
-
-  <rect x="320" y="128" width="640" height="576" rx="24" fill="#F8FAFC" stroke="#CBD5E1"/>
-  <rect x="344" y="112" width="160" height="30" rx="15" fill="#DBEAFE"/>
-  <text x="424" y="132" text-anchor="middle" fill="#1D4ED8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">FRAMEX RUNTIME</text>
-
-  <rect x="360" y="188" width="252" height="144" rx="18" fill="#EEF2FF" stroke="#C7D2FE"/>
-  <text x="486" y="236" text-anchor="middle" fill="#312E81" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Plugin Manager</text>
-  <text x="486" y="268" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">module discovery</text>
-  <text x="486" y="290" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">plugin loading and metadata collection</text>
-
-  <rect x="668" y="188" width="252" height="144" rx="18" fill="#EEF2FF" stroke="#C7D2FE"/>
-  <text x="794" y="236" text-anchor="middle" fill="#312E81" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Plugin Registry</text>
-  <text x="794" y="268" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">decorator-based registry</text>
-  <text x="794" y="290" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">PluginApi and deployment metadata</text>
-
-  <rect x="360" y="376" width="252" height="144" rx="18" fill="#E0F2FE" stroke="#BAE6FD"/>
-  <text x="486" y="424" text-anchor="middle" fill="#075985" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">APIIngress</text>
-  <text x="486" y="456" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">FastAPI ingress</text>
-  <text x="486" y="478" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">routes, docs, and auth integration</text>
-
-  <rect x="668" y="376" width="252" height="144" rx="18" fill="#E0F2FE" stroke="#BAE6FD"/>
-  <text x="794" y="424" text-anchor="middle" fill="#075985" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Plugin Runtime</text>
-  <text x="794" y="456" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">deployment instances</text>
-  <text x="794" y="478" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">plugin execution and internal calls</text>
-
-  <rect x="360" y="562" width="252" height="110" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="486" y="602" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Engine Layer</text>
-  <text x="486" y="630" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">execution backend</text>
-  <text x="456" y="652" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">local</text>
-  <text x="486" y="652" text-anchor="middle" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="13">·</text>
-  <text x="516" y="652" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">ray</text>
-
-  <rect x="668" y="562" width="252" height="110" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="794" y="606" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Proxy Module</text>
-  <text x="794" y="636" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">optional bridge</text>
-  <text x="794" y="658" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">routes requests to upstream services</text>
-
-  <rect x="982" y="168" width="242" height="492" rx="22" fill="#F8FAFC" stroke="#E2E8F0"/>
-  <rect x="1014" y="152" width="178" height="30" rx="15" fill="#E2E8F0"/>
-  <text x="1103" y="172" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">EXTERNAL BOUNDARIES</text>
-
-  <rect x="1010" y="250" width="186" height="124" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="1103" y="298" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700">HTTP Clients</text>
-  <text x="1103" y="326" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">service consumers</text>
-  <text x="1103" y="348" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">call the service APIs</text>
-
-  <rect x="1004" y="430" width="198" height="124" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="1103" y="476" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700">Upstream APIs</text>
-  <text x="1103" y="506" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600">external HTTP services</text>
-  <text x="1103" y="528" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">called through the proxy module</text>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1080 826" role="img" aria-labelledby="title desc">
+  <title id="title">FrameX execution engines with two plugins</title>
+  <desc id="desc">Choose one engine. Single runs both plugins in the FastAPI host.
+    Exec starts two interpreters which each import common libraries. Forkserver imports
+    those libraries in a Linux preloader before forking both workers. Ray Serve manages
+    the ingress and plugin deployments. Blue highlights the imports in the two worker models.</desc>
+  <view id="compact" viewBox="0 0 540 1652"/>
+  <defs>
+    <style>
+      text { font: 600 23px Inter, Arial, sans-serif; fill: #1b1d21; text-anchor: middle }
+      .code { font: 600 24px "SFMono-Regular", Consolas, "Liberation Mono", monospace }
+      .name { fill: white }
+      .hint { font-size: 20px; font-weight: 400; fill: #565e69 }
+      .count { font-size: 21px; font-weight: 500; fill: #41464e }
+      .edge, .arrow { stroke: #40464f; stroke-width: 2; stroke-linecap: round; fill: none }
+      .arrow { marker-end: url(#tip) }
+      .box { fill: white; stroke: #c6cbd3; stroke-width: 1.7 }
+      .scope { fill: #f7f8fa; stroke: #c6cbd3; stroke-width: 1.7 }
+      .label { fill: #202225 }
+      .focus { fill: #edf5ff; stroke: #3182eb; stroke-width: 2 }
+      .blue { fill: #105ebe }
+      #narrow { display: none }
+      #compact:target ~ #wide { display: none }
+      #compact:target ~ #narrow { display: inline }
+    </style>
+    <marker id="tip" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 1 10 6 2 11" fill="none" stroke="#40464f" stroke-width="2"/>
+    </marker>
+    <g id="choice">
+      <path class="arrow" d="M0 94V196"/>
+      <rect class="label" x="-93" y="124" width="186" height="42" rx="9"/>
+    </g>
+    <g id="host">
+      <rect class="box" x="-117" y="202" width="234" height="82" rx="13"/>
+      <text y="241">FastAPI host</text>
+      <text class="hint" y="269">PluginSupervisor</text>
+    </g>
+    <!-- Parallel branches connect the parent to both children. -->
+    <g id="branch">
+      <path class="arrow" d="M-101 522V533Q-101 547-87 547H-77"/>
+      <path class="arrow" d="M-101 522V657Q-101 671-87 671H-77"/>
+    </g>
+    <g id="single">
+      <use xlink:href="#choice"/>
+      <text class="code name" y="153">single</text>
+      <rect class="scope" x="-117" y="202" width="234" height="554" rx="13"/>
+      <text y="241">FastAPI host</text>
+      <text class="hint" y="269">LocalAdapter</text>
+      <path class="edge" d="M0 297V316Q0 330-14 330H-82Q-96 330-96 344V522"/>
+      <text class="hint" x="10" y="382">Shared</text>
+      <text class="hint" x="10" y="409">event loop</text>
+      <use xlink:href="#branch" x="5"/>
+      <rect class="box" x="-66" y="496" width="163" height="102" rx="11"/>
+      <rect class="box" x="-66" y="620" width="163" height="102" rx="11"/>
+      <text x="15" y="555">Plugin A</text>
+      <text x="15" y="679">Plugin B</text>
+      <text class="count" y="798">1 process</text>
+    </g>
+    <g id="exec">
+      <use xlink:href="#choice"/>
+      <text class="code name" y="153">exec</text>
+      <use xlink:href="#host"/>
+      <path class="edge" d="M0 285V316Q0 330-14 330H-87Q-101 330-101 344V522"/>
+      <text class="hint" x="14" y="382">Fresh Python</text>
+      <text class="hint" x="14" y="409">interpreters</text>
+      <use xlink:href="#branch"/>
+      <rect class="focus" x="-71" y="496" width="188" height="102" rx="11"/>
+      <rect class="focus" x="-71" y="620" width="188" height="102" rx="11"/>
+      <text x="23" y="541">Worker A</text>
+      <text x="23" y="665">Worker B</text>
+      <text class="hint blue" x="23" y="573">Load libraries</text>
+      <text class="hint blue" x="23" y="697">Load libraries</text>
+      <text class="count" y="798">3 processes</text>
+    </g>
+    <g id="forkserver">
+      <use xlink:href="#choice"/>
+      <text class="code name" y="153">forkserver</text>
+      <use xlink:href="#host"/>
+      <path class="arrow" d="M0 285V328"/>
+      <rect class="focus" x="-117" y="334" width="234" height="88" rx="13"/>
+      <text y="371">Linux preloader</text>
+      <text class="hint blue" y="401">Load libraries</text>
+      <path class="edge" d="M0 423V444Q0 458-14 458H-87Q-101 458-101 472V522"/>
+      <text class="code hint" x="55" y="467">fork()</text>
+      <use xlink:href="#branch"/>
+      <rect class="box" x="-71" y="496" width="188" height="102" rx="11"/>
+      <rect class="box" x="-71" y="620" width="188" height="102" rx="11"/>
+      <text x="23" y="541">Worker A</text>
+      <text x="23" y="665">Worker B</text>
+      <text class="hint" x="23" y="573">Inherit libraries</text>
+      <text class="hint" x="23" y="697">Inherit libraries</text>
+      <text class="count" y="798">4 processes</text>
+    </g>
+    <g id="ray">
+      <use xlink:href="#choice"/>
+      <text class="code name" y="153">ray</text>
+      <rect class="box" x="-117" y="202" width="234" height="82" rx="13"/>
+      <text y="241">FrameX driver</text>
+      <text y="269" class="code hint">serve.run()</text>
+      <path class="arrow" d="M0 285V328"/>
+      <rect class="scope" x="-117" y="334" width="234" height="422" rx="13" stroke-dasharray="7 5"/>
+      <text y="371">Ray Serve</text>
+      <text class="hint" y="401">FastAPI ingress</text>
+      <path class="edge" d="M0 423V444Q0 458-14 458H-82Q-96 458-96 472V522"/>
+      <use xlink:href="#branch" x="5"/>
+      <rect class="box" x="-66" y="496" width="163" height="102" rx="11"/>
+      <rect class="box" x="-66" y="620" width="163" height="102" rx="11"/>
+      <text x="15" y="541">Plugin A</text>
+      <text x="15" y="665">Plugin B</text>
+      <text class="hint" x="15" y="573">Replicas</text>
+      <text class="hint" x="15" y="697">Replicas</text>
+      <text class="count" y="798">Variable replicas</text>
+    </g>
+    <g id="root">
+      <rect class="box" x="-249" y="18" width="498" height="76" rx="12"/>
+      <text class="code" y="65">framex.run()</text>
+    </g>
+  </defs>
+  <rect width="1080" height="1652" fill="white"/>
+  <g id="wide">
+    <rect class="box" x="21" y="18" width="1038" height="76" rx="12"/>
+    <text class="code" x="540" y="65" style="font-size:27px">framex.run()</text>
+    <use xlink:href="#single" x="144"/>
+    <use xlink:href="#exec" x="408"/>
+    <use xlink:href="#forkserver" x="672"/>
+    <use xlink:href="#ray" x="936"/>
+  </g>
+  <!-- Keep exec and forkserver together in the narrow view. -->
+  <g id="narrow">
+    <use xlink:href="#root" x="270"/>
+    <use xlink:href="#single" x="138"/>
+    <use xlink:href="#ray" x="402"/>
+    <use xlink:href="#root" x="270" y="826"/>
+    <use xlink:href="#exec" x="138" y="826"/>
+    <use xlink:href="#forkserver" x="402" y="826"/>
+  </g>
 </svg>

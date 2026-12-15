@@ -5,8 +5,7 @@ parallel = true
 concurrency = thread
 sigterm = true
 source = src/framex
-
-# plugins = coverage_plugins.subprocess
+patch = subprocess
 
 [report]
 exclude_also =

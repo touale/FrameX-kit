@@ -50,10 +50,10 @@ def check_plugin_config_exists(plugin_name: str) -> bool:
     return plugin_name in settings.plugins
 
 
-@logger.catch()
 def init_all_deployments(enable_proxy: bool) -> list[Any]:
     deployments = []
-    for plugin in get_loaded_plugins():
+    plugins = get_loaded_plugins()
+    for plugin in sorted(plugins, key=lambda p: (p.module_name != "framex.plugins.proxy", p.name)):
         for dep in plugin.deployments:
             remote_apis = {
                 api_name: api for api_name in plugin.required_remote_apis if (api := _manager.get_api(api_name))

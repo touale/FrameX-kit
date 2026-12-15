@@ -4,14 +4,9 @@ import framex
 from framex.plugin.model import PluginApi
 
 
-def test_run_raises_when_test_mode_and_use_ray(monkeypatch):
-    """Test that run() raises RuntimeError when test_mode=True and use_ray=True."""
-    from framex.config import settings
-
-    monkeypatch.setattr(settings.server, "use_ray", True)
-    with pytest.raises(expected_exception=RuntimeError) as excinfo:
-        framex.run(test_mode=True)
-    assert "FlameX can not run when `test_mode` == True, and `use_ray` == True" in str(excinfo.value)
+def test_run_rejects_ray_in_test_mode():
+    with pytest.raises(RuntimeError, match="test_mode does not support engine='ray'"):
+        framex.run(engine="ray", test_mode=True)
 
 
 async def test_call_not_exist_plugin() -> None:

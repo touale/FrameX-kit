@@ -1,5 +1,6 @@
 import click
 
+from framex.config import Engine
 from framex.consts import VERSION
 
 
@@ -43,9 +44,10 @@ def framex() -> None:
     "--load-builtin-plugins", multiple=True, help="List of built-in plugins to load. Can be used multiple times."
 )
 @click.option(
-    "--use-ray/--no-use-ray",
+    "--engine",
+    type=click.Choice([engine.value for engine in Engine]),
     default=None,
-    help="Enable or disable Ray. If not set, use config value.",
+    help=f"Execution engine. Defaults to server.engine ({Engine.SINGLE}).",
 )
 @click.option(
     "--enable-proxy/--no-enable-proxy",
@@ -60,7 +62,7 @@ def run(
     num_cpus: int | None,
     load_plugins: tuple[str, ...],
     load_builtin_plugins: tuple[str, ...],
-    use_ray: bool | None,
+    engine: str | None,
     enable_proxy: bool | None,
 ) -> None:
     """Run the FrameX service."""
@@ -78,14 +80,13 @@ def run(
         settings.server.dashboard_port = dashboard_port
     if num_cpus is not None:
         settings.server.num_cpus = num_cpus
-    if use_ray is not None:
-        settings.server.use_ray = use_ray
     if enable_proxy is not None:
         settings.server.enable_proxy = enable_proxy
 
     click.echo("🚀 Starting FrameX with configuration:")
 
-    fx.load_plugins(*load_plugins)
-    fx.load_builtin_plugins(*load_builtin_plugins)
-
-    fx.run()
+    fx.run(
+        engine=engine,
+        load_plugins=[*settings.load_plugins, *load_plugins],
+        load_builtin_plugins=[*settings.load_builtin_plugins, *load_builtin_plugins],
+    )

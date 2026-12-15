@@ -1,71 +1,146 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" fill="none">
-  <rect width="1280" height="780" fill="#F8FAFC"/>
-  <rect x="24" y="24" width="1232" height="732" rx="24" fill="#FFFFFF" stroke="#E2E8F0"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title description">
+  <title id="title">FrameX service architecture</title>
+  <desc id="description">FrameX discovers Python plugins and registers their HTTP routes with
+    FastAPI. Clients call one service. FastAPI routes each request to the matching plugin.
+    Plugin A can call an API it declares as a dependency on Plugin B. The optional built-in
+    proxy forwards requests to upstream APIs.</desc>
+  <defs>
+    <style>
+      text { font: 600 22px Arial, "Liberation Sans", sans-serif; fill: #132b47; text-anchor: middle }
+      .title { font-weight: 700; font-size: 29px; text-anchor: start; letter-spacing: -.6px }
+      .name { font-size: 25px; font-weight: 700 }
+      .label { font-size: 19px; font-weight: 400; fill: #445b73 }
+      .node { fill: #fff; stroke: #abc1da; stroke-width: 1.7 }
+      .line { fill: none; stroke: #193e65; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+      .request { fill: none; stroke: #2162c4; stroke-width: 3; marker-end: url(#arrow) }
+      .registration { fill: none; stroke: #008065; stroke-width: 2.8; stroke-dasharray: 8 6; marker-end: url(#dashed-arrow) }
+      .blue { fill: #1855ac }
+      .green { fill: #00705b }
+      .compact { display: none }
+      @media (max-width: 640px) {
+        .detail { display: none }
+        .compact { display: inline }
+        .title { font-size: 36px }
+        .label { font-size: 26px }
+        .name { font-size: 33px }
+        #ingress .name { transform: translate(-31px, 18px) }
+        #registration .name { transform: translate(-29px, 18px) }
+        #plugins .name { transform: translate(-24px, 2px) }
+        #proxy .name { transform: translate(-22px, 16px) }
+      }
+    </style>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 12 6 0 12Z" fill="#2162c4"/>
+    </marker>
+    <marker id="dashed-arrow" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 12 6 0 12Z" fill="#008065"/>
+    </marker>
+    <linearGradient id="accent" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#10b981"/>
+    </linearGradient>
+    <g id="plugin" class="line" style="stroke-width:2.6">
+      <path d="M2 11h10a7 7 0 1 1 12 0h9v10a6 6 0 1 1 0 10v9H22a6 6 0 1 0-10 0H2V29a6 6 0 1 0 0-10Z" fill="#e4f0ff"/>
+    </g>
+  </defs>
+  <rect width="1200" height="520" fill="white" rx="16"/>
+  <rect x="162" y="20" width="876" height="480" rx="23" fill="#f6f9fd" stroke="#afc6df" stroke-width="2"/>
+  <g transform="translate(219 67) scale(.17) translate(-256 -256)">
+    <path d="M150 140H238V168H178C172.477 168 168 172.477 168 178V238H140V150C140 144.477 144.477 140 150 140Z" fill="url(#accent)"/>
+    <path d="M274 140H362C367.523 140 372 144.477 372 150V238H344V178C344 172.477 339.523 168 334 168H274V140Z" fill="url(#accent)"/>
+    <path d="M344 274H372V362C372 367.523 367.523 372 362 372H274V344H334C339.523 344 344 339.523 344 334V274Z" fill="url(#accent)"/>
+    <path d="M140 274H168V334C168 339.523 172.477 344 178 344H238V372H150C144.477 372 140 367.523 140 362V274Z" fill="url(#accent)"/>
+    <path d="M207 195L255.5 244.5L304 195H337L272 260L337 325H304L255.5 276L207 325H174L239 260L174 195H207Z" fill="#0F172A"/>
+  </g>
+  <text x="255" y="77" class="title">FrameX service</text>
+  <g id="legend">
+    <path class="request" d="M605 67h50"/>
+    <text x="726" y="74" class="label">API calls</text>
+    <path class="registration" d="M806 67h50"/>
+    <text x="936" y="74" class="label">Setup</text>
+  </g>
 
-  <text x="640" y="70" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="700">FrameX Architecture</text>
-  <text x="640" y="98" text-anchor="middle" fill="#64748B" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="500">Core components and external boundaries in src/framex</text>
+  <!-- Public interface and plugin registration -->
+  <g id="clients">
+    <g transform="translate(78 164)" class="line">
+      <rect x="-36" y="-29" width="72" height="52" rx="6" fill="#f1f6ff"/>
+      <path d="M-36-14H36M-10 34H10M0 24V34"/>
+      <path d="m-17-4 9 8-9 8m17 0h13" stroke="#2162c4"/>
+      <circle cx="-26" cy="-22" r="2" fill="#193e65" stroke="none"/>
+      <circle cx="-18" cy="-22" r="2" fill="#193e65" stroke="none"/>
+    </g>
+    <text x="78" y="234" class="detail">HTTP clients</text>
+    <text x="78" y="234" class="name compact">Clients</text>
+    <path class="request" d="M125 164H198"/>
+  </g>
+  <g id="ingress">
+    <rect class="node" x="202" y="112" width="303" height="104" rx="13"/>
+    <g transform="translate(251 164)" class="line detail" style="stroke:#2162c4">
+      <path d="M0 16V8C0-6-20 3-20-13M0 8C0-6 20 3 20-13"/>
+      <circle cy="22" r="6"/><circle cx="-20" cy="-19" r="6"/><circle cx="20" cy="-19" r="6"/>
+    </g>
+    <text class="name" x="385" y="156">FastAPI</text>
+    <text class="label detail" x="385" y="187">Routing · Auth · Docs</text>
+  </g>
+  <g id="registration">
+    <g transform="translate(1121 163)" class="line">
+      <path d="M-24-33H7L25-15V32H-24Z" fill="#edfaf6"/>
+      <path d="M7-33V-15H25"/>
+      <path d="M-7-3-15 5-7 13M8-3 16 5 8 13M4-6-3 17" stroke="#008065"/>
+    </g>
+    <text x="1120" y="234" class="detail">Plugin</text>
+    <text x="1120" y="260" class="detail">modules</text>
+    <text x="1120" y="234" class="name compact">Plugins</text>
+    <path class="registration" d="M1083 164H1002"/>
+    <rect class="node" x="695" y="112" width="303" height="104" rx="13"/>
+    <g transform="translate(741 164)" class="line detail" style="stroke:#008065">
+      <path d="m0-25 24 13V13L0 26-24 13V-12ZM-24-12 0 1 24-12M0 1V26M-12-18 12-6V3"/>
+    </g>
+    <text x="875" y="156" class="name">Plugin manager</text>
+    <text x="875" y="187" class="label detail">Discovery · Registration</text>
+    <path class="registration" d="M695 164H509"/>
+    <text class="label green" x="600" y="145">HTTP routes</text>
+  </g>
 
-  <rect x="64" y="168" width="220" height="492" rx="22" fill="#F8FAFC" stroke="#E2E8F0"/>
-  <rect x="88" y="152" width="148" height="30" rx="15" fill="#E2E8F0"/>
-  <text x="162" y="172" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">PLUGIN LAYER</text>
+  <!-- A request follows one matching route. The horizontal call is a declared dependency. -->
+  <rect x="185" y="288" width="830" height="189" rx="15" fill="#e8f0fc"/>
+  <path class="request" d="M311 216V317"/>
+  <path class="request" d="M311 250H871Q885 250 885 264V317"/>
+  <path class="request" d="M617 250V317"/>
+  <circle cx="311" cy="250" r="4.5" fill="#2162c4"/>
+  <circle cx="617" cy="250" r="4.5" fill="#2162c4"/>
+  <path class="registration" d="M974 216V286"/>
+  <text class="label green" x="923" y="245">Loads</text>
 
-  <rect x="86" y="242" width="176" height="104" rx="18" fill="#F8FBFF" stroke="#BFDBFE"/>
-  <text x="174" y="300" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700">User Plugins</text>
+  <g id="plugins">
+    <rect class="node" x="209" y="321" width="204" height="84" rx="12"/>
+    <use xlink:href="#plugin" class="detail" x="227" y="341"/>
+    <text class="name" x="335" y="372">Plugin A</text>
+    <rect class="node" x="515" y="321" width="204" height="84" rx="12"/>
+    <use xlink:href="#plugin" class="detail" x="533" y="341"/>
+    <text class="name" x="641" y="372">Plugin B</text>
+    <path class="request" d="M413 363H511"/>
+    <text class="label blue" x="464" y="348">Calls</text>
+  </g>
+  <g id="proxy">
+    <rect class="node" x="780" y="321" width="210" height="84" rx="12"/>
+    <g class="line detail" transform="translate(814 363)">
+      <path d="M-7-11V-21M7-11V-21M-14-11H14V-5a14 14 0 1 1-28 0ZM0 9V21"/>
+    </g>
+    <text class="name" x="907" y="357">Proxy</text>
+    <text class="label detail" x="907" y="384">Optional plugin</text>
+    <path class="request" d="M990 363H1072"/>
+    <g transform="translate(1121 363)" class="line">
+      <path d="M-18 18a15 15 0 0 1-4-30 22 22 0 0 1 42-1 16 16 0 0 1 0 31Z" fill="#f1f6ff"/>
+      <path d="m-12-4-6 6 6 6m24-12 6 6-6 6" stroke="#2162c4"/>
+    </g>
+    <text x="1121" y="416" class="detail">Upstream</text>
+    <text x="1121" y="442" class="detail">APIs</text>
+    <text x="1121" y="423" class="compact" style="font-size:27px">External</text>
+    <text x="1121" y="454" class="compact" style="font-size:27px">APIs</text>
+  </g>
 
-  <rect x="86" y="390" width="176" height="160" rx="18" fill="#F5FBF7" stroke="#B7E4C7"/>
-  <text x="174" y="446" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">System Plugins</text>
-  <rect x="112" y="478" width="48" height="24" rx="12" fill="#E2E8F0"/>
-  <text x="136" y="494" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">echo</text>
-  <rect x="168" y="478" width="56" height="24" rx="12" fill="#E2E8F0"/>
-  <text x="196" y="494" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">proxy</text>
-
-  <rect x="320" y="128" width="640" height="576" rx="24" fill="#F8FAFC" stroke="#CBD5E1"/>
-  <rect x="344" y="112" width="160" height="30" rx="15" fill="#DBEAFE"/>
-  <text x="424" y="132" text-anchor="middle" fill="#1D4ED8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">FRAMEX RUNTIME</text>
-
-  <rect x="360" y="188" width="252" height="144" rx="18" fill="#EEF2FF" stroke="#C7D2FE"/>
-  <text x="486" y="236" text-anchor="middle" fill="#312E81" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Plugin Manager</text>
-  <text x="486" y="268" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">module discovery</text>
-  <text x="486" y="290" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">plugin loading and metadata collection</text>
-
-  <rect x="668" y="188" width="252" height="144" rx="18" fill="#EEF2FF" stroke="#C7D2FE"/>
-  <text x="794" y="236" text-anchor="middle" fill="#312E81" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Plugin Registry</text>
-  <text x="794" y="268" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">decorator-based registry</text>
-  <text x="794" y="290" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">PluginApi and deployment metadata</text>
-
-  <rect x="360" y="376" width="252" height="144" rx="18" fill="#E0F2FE" stroke="#BAE6FD"/>
-  <text x="486" y="424" text-anchor="middle" fill="#075985" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">APIIngress</text>
-  <text x="486" y="456" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">FastAPI ingress</text>
-  <text x="486" y="478" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">routes, docs, and auth integration</text>
-
-  <rect x="668" y="376" width="252" height="144" rx="18" fill="#E0F2FE" stroke="#BAE6FD"/>
-  <text x="794" y="424" text-anchor="middle" fill="#075985" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Plugin Runtime</text>
-  <text x="794" y="456" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">deployment instances</text>
-  <text x="794" y="478" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">plugin execution and internal calls</text>
-
-  <rect x="360" y="562" width="252" height="110" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="486" y="602" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Engine Layer</text>
-  <text x="486" y="630" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">execution backend</text>
-  <text x="456" y="652" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">local</text>
-  <text x="486" y="652" text-anchor="middle" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="13">·</text>
-  <text x="516" y="652" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">ray</text>
-
-  <rect x="668" y="562" width="252" height="110" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="794" y="606" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">Proxy Module</text>
-  <text x="794" y="636" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">optional bridge</text>
-  <text x="794" y="658" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">routes requests to upstream services</text>
-
-  <rect x="982" y="168" width="242" height="492" rx="22" fill="#F8FAFC" stroke="#E2E8F0"/>
-  <rect x="1014" y="152" width="178" height="30" rx="15" fill="#E2E8F0"/>
-  <text x="1103" y="172" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">EXTERNAL BOUNDARIES</text>
-
-  <rect x="1010" y="250" width="186" height="124" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="1103" y="298" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700">HTTP Clients</text>
-  <text x="1103" y="326" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">service consumers</text>
-  <text x="1103" y="348" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">call the service APIs</text>
-
-  <rect x="1004" y="430" width="198" height="124" rx="18" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="1103" y="476" text-anchor="middle" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700">Upstream APIs</text>
-  <text x="1103" y="506" text-anchor="middle" fill="#334155" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600">external HTTP services</text>
-  <text x="1103" y="528" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">called through the proxy module</text>
+  <text x="600" y="451" class="label detail"><tspan style="font-weight:bold;fill:#193e65">Plugin runtime</tspan> · Single process, isolated workers, or Ray Serve</text>
+  <text x="600" y="453" class="compact" style="font-size:30px">Plugin runtime</text>
 </svg>

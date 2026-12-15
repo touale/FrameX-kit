@@ -16,7 +16,7 @@ def _find_free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def test_use_ray_nested_service_call_uses_remote_apis() -> None:
+def test_use_ray_nested_service_call_uses_remote_apis(tmp_path: Path) -> None:
     pytest.importorskip("ray")
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -32,25 +32,20 @@ def test_use_ray_nested_service_call_uses_remote_apis() -> None:
 import asyncio
 import httpx
 import json
-import os
 import time
 from pathlib import Path
-
-os.environ["AUTH__OAUTH"] = "null"
 
 import framex
 import ray
 from ray import serve
-from framex.config import settings
 from framex.consts import APP_NAME
 
 
 async def main() -> None:
-    settings.server.use_ray = True
     plugin_dir = Path(r"__PLUGIN_DIR__")
     output_path = Path(r"__OUTPUT_PATH__")
     framex.run(
-        use_ray=True,
+        engine="ray",
         blocking=False,
         server_host="127.0.0.1",
         server_port=__SERVER_PORT__,
@@ -112,12 +107,14 @@ finally:
     env["PYTHONPATH"] = os.pathsep.join(
         (str(repo_root / "tools" / "coverage_support"), str(repo_root), env.get("PYTHONPATH", ""))
     )
-    env["SERVER__USE_RAY"] = "true"
+    env["SERVER__ENGINE"] = "ray"
+    # Use the test interpreter directly when Ray starts outside the uv project.
+    env["RAY_ENABLE_UV_RUN_RUNTIME_ENV"] = "0"
 
     with log_path.open("w", encoding="utf-8") as log_file:
         proc = subprocess.Popen(  # noqa: S603
             [sys.executable, "-c", launch_code],
-            cwd=repo_root,
+            cwd=tmp_path,
             env=env,
             stdout=log_file,
             stderr=subprocess.STDOUT,

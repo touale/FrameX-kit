@@ -28,11 +28,11 @@ FrameX only initializes Sentry when `enable`, `dsn`, and `env` are all set.
 
 ## Ray Dashboard
 
-Ray Dashboard is available when the service runs with `use_ray = true`.
+Ray Dashboard is available when the service runs with `engine = "ray"`.
 
 ```toml
 [server]
-use_ray = true
+engine = "ray"
 dashboard_host = "127.0.0.1"
 dashboard_port = 8260
 ```

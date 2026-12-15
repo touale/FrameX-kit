@@ -1,8 +1,10 @@
+import time
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from anyio.from_thread import start_blocking_portal
 from click.testing import CliRunner
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -17,7 +19,8 @@ with (
     import framex
     from framex.config import settings
 
-from tests.mock import mock_get, mock_repository_fetch_json, mock_request
+from framex.driver._loopback import serve_private
+from tests.mock import mock_repository_fetch_json, upstream
 
 TEST_AUTH_RULES = {
     "/api/v1/openapi.json": ["i_am_docs_key"],
@@ -31,7 +34,7 @@ def reset_runtime_state(monkeypatch):
     import framex.adapter as adapter_module
 
     adapter_module._adapter = None
-    monkeypatch.setattr(settings.server, "use_ray", False)
+    monkeypatch.setattr(settings.server, "engine", "exec")
     yield
     adapter_module._adapter = None
 
@@ -52,24 +55,6 @@ def disable_recording(request):
     return settings.test.disable_record_request
 
 
-def before_record_request(request):
-    if all(
-        ch not in request.path
-        for ch in [
-            "rerank",
-            "minio",
-        ]
-    ):
-        return request
-    return None
-
-
-def before_record_response(response):
-    if response["status"]["code"] != 200:
-        return None
-    return response
-
-
 @pytest.fixture(scope="session", autouse=True)
 def test_app() -> Generator:
     with (
@@ -77,19 +62,44 @@ def test_app() -> Generator:
             "framex.repository.providers.base.RepositoryVersionProvider.fetch_json",
             new=staticmethod(mock_repository_fetch_json),
         ),
-        patch("httpx.AsyncClient.get", new=mock_get),
-        patch("httpx.AsyncClient.request", new=mock_request),
         patch.object(settings.auth, "oauth", None),
         patch.object(settings.auth, "rules", TEST_AUTH_RULES.copy()),
+        start_blocking_portal() as portal,
+        portal.wrap_async_context_manager(serve_private(upstream)) as url,
     ):
-        plugins = framex.load_plugins(str(Path(__file__).parent / "plugins"))
-        assert len(plugins) == len(["invoker", "export", "alias_model"])
-        yield framex.run(test_mode=True)  # type: ignore[return-value]
+        proxy = settings.plugins["proxy"]
+        proxy["proxy_urls"] = {
+            url: {
+                "enable": [
+                    "/api/v1/echo",
+                    "/api/v1/proxy/mock/*",
+                    "/proxy/mock/get",
+                    "/proxy/mock/post",
+                    "/proxy/mock/post_model",
+                    "/proxy/mock/upload",
+                    "/proxy/mock/auth/*",
+                ]
+            }
+        }
+        proxy["proxy_functions"] = {url: ["tests.test_plugins.remote_exchange_key_value"]}
+        yield framex.run(test_mode=True, load_plugins=["tests.plugins.invoker", "tests.plugins.alias_model"])
 
 
 @pytest.fixture(scope="session")
 def client(test_app: FastAPI) -> Generator:
     with TestClient(test_app, raise_server_exceptions=False) as c:
+        infos = test_app.state.plugin_info_map
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and any(
+            info.status in {"DISCOVERED", "STARTING"} for info in infos.values()
+        ):
+            time.sleep(0.05)
+        assert {name: info.status for name, info in infos.items()} == {
+            "echo": "READY",
+            "proxy": "READY",
+            "invoker": "READY",
+            "alias_model": "READY",
+        }
         yield c
 
 

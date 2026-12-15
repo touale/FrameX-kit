@@ -2,7 +2,7 @@ import inspect
 from functools import wraps
 from typing import Any, final
 
-from framex.config import settings
+from framex.config import Engine, settings
 from framex.log import setup_logger
 from framex.plugin import call_plugin_api
 from framex.plugin.resolver import reset_current_remote_apis, set_current_remote_apis
@@ -15,7 +15,7 @@ class BasePlugin:
         setup_logger()
         self.remote_apis = kwargs.get("remote_apis", {})
         self._bind_remote_api_context()
-        if settings.server.use_ray:
+        if settings.server.engine is Engine.RAY:
             import asyncio
 
             asyncio.create_task(self.on_start())  # noqa: RUF006

@@ -19,18 +19,11 @@
 
 ## Overview
 
-FrameX helps split a Python service into independently developed plugins while exposing one consistent HTTP and internal API surface. It is useful when a service needs clear module ownership, plugin loading, optional proxy integration, and a path from local execution to Ray-backed serving.
+FrameX hosts independently developed Python plugins behind one FastAPI service. As plugins load, FrameX registers their HTTP routes and adds them to the shared API documentation at `/docs`.
 
-Core capabilities:
+![FrameX service architecture. Dashed arrows show plugin setup. Solid arrows show client requests, calls between plugins, and proxy requests to upstream APIs.](docs/assets/framex-architecture.svg)
 
-- plugin registration and discovery
-- FastAPI route generation from plugin methods
-- internal plugin API calls
-- optional Ray Serve execution
-- built-in example and proxy plugins
-- configuration from environment variables, TOML, and `pyproject.toml`
-
-![FrameX architecture](docs/assets/framex-architecture.svg)
+Each request goes to the plugin that owns the matching route. Here, Plugin A declares a dependency on Plugin B and [calls its API](#calling-other-plugins) through FrameX. The optional [proxy plugin](#use-proxy-plugin) forwards selected requests to upstream services.
 
 ## What Problem It Solves
 
@@ -78,7 +71,7 @@ FrameX requires Python 3.11 or newer.
 
 ## Quick Start
 
-Create a plugin module:
+Save the first plugin as `foo.py`.
 
 ```python
 from pydantic import BaseModel
@@ -138,6 +131,8 @@ framex run --load-builtin-plugins echo
 
 A plugin can call another plugin through FrameX instead of importing the other plugin's implementation directly. Declare the APIs it depends on in `required_remote_apis`, then call them with `self._call_remote_api(...)`.
 
+Save this plugin as `consumer.py` alongside `foo.py`.
+
 ```python
 from framex.consts import VERSION
 from framex.plugin import BasePlugin, PluginMetadata, on_register, on_request
@@ -173,7 +168,7 @@ Call the consumer API:
 curl "http://127.0.0.1:8080/api/v1/consumer?message=hello"
 ```
 
-`required_remote_apis` keeps plugin dependencies explicit. It can reference HTTP APIs such as `/api/v1/foo`, or internal function APIs such as `echo.EchoPlugin.confess` when a plugin exposes a function-only API.
+HTTP paths such as `/api/v1/foo` work across all engines. Named function APIs such as `echo.EchoPlugin.confess` work across plugins in `single` and `ray`, and within one worker in `exec` and `forkserver`.
 
 ## CLI
 
@@ -187,7 +182,7 @@ Common options:
 - `--port`
 - `--load-plugins`
 - `--load-builtin-plugins`
-- `--use-ray / --no-use-ray`
+- `--engine single|exec|forkserver|ray`
 - `--enable-proxy / --no-enable-proxy`
 - `--dashboard-host`
 - `--dashboard-port`
@@ -250,7 +245,8 @@ load_plugins = ["your_project.plugins.foo"]
 [server]
 host = "127.0.0.1"
 port = 8080
-use_ray = false
+engine = "single"
+plugin_startup_timeout = 60
 enable_proxy = false
 
 [plugins.foo]
@@ -264,9 +260,22 @@ export SERVER__PORT=9000
 export SERVER__ENABLE_PROXY=true
 ```
 
+### Execution engines
+
+| `server.engine`    | When to use it                                                                                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `single` (default) | Debug plugins in the FastAPI process and step through calls between plugins. Startup waits for every loaded deployment. A blocked plugin can stall the server. |
+| `exec`             | Isolate each plugin in a fresh Python interpreter. The host starts independently of the workers.                                                               |
+| `forkserver`       | Use isolated workers on Linux with a separate preloader to share memory for common dependencies.                                                               |
+| `ray`              | Deploy with Ray Serve using the optional Ray dependencies.                                                                                                     |
+
+Select an engine with `SERVER__ENGINE=exec`, `framex run --engine exec` or `framex.run(engine="exec")`. An explicit CLI or Python argument overrides the configured engine. Restart the service to switch engines. Only `exec` and `forkserver` apply `plugin_startup_timeout` (60 seconds by default).
+
+**Migration** — Replace `use_ray = true` with `engine = "ray"`. To keep local process isolation, replace `use_ray = false` and `local_process_start_method` with `engine = "exec"` or `engine = "forkserver"`. Removing both options without selecting an engine enables single-process execution. Replace `--use-ray` and `--no-use-ray` with `--engine`. In Python, change `framex.run(use_ray=True)` to `framex.run(engine="ray")`. Replace `SERVER__USE_RAY` and `SERVER__LOCAL_PROCESS_START_METHOD` with `SERVER__ENGINE`. See [Plugin loading and startup](book/src/basic_usage/plugin_loading_&_startup.md#execution-engines).
+
 ## Documentation
 
-See the [online documentation](https://touale.github.io/FrameX-kit/) for plugin APIs, proxy mode, Ray mode, authentication, and advanced configuration.
+See the [architecture overview](book/src/overview.md) and [execution engine diagram](book/src/basic_usage/plugin_loading_&_startup.md#execution-engines) for request paths and process boundaries. The [online documentation](https://touale.github.io/FrameX-kit/) covers plugin APIs, proxying, authentication, and configuration.
 
 ## License
 

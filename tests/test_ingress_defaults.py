@@ -17,7 +17,7 @@ def reset_runtime_state(monkeypatch):
     import framex.adapter as adapter_module
 
     adapter_module._adapter = None
-    monkeypatch.setattr(settings.server, "use_ray", False)
+    monkeypatch.setattr(settings.server, "engine", "exec")
     monkeypatch.setattr(settings.server, "ingress_config", {})
     yield
     adapter_module._adapter = None
@@ -59,5 +59,5 @@ def test_setup_ray_worker_applies_propagated_ingress_value(monkeypatch):
     with patch("framex._setup_sentry"):
         _setup_ray_worker()
 
-    assert settings.server.use_ray is True
+    assert settings.server.engine == "ray"
     assert settings.server.ingress_config["max_ongoing_requests"] == 300

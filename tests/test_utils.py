@@ -477,7 +477,7 @@ def test_build_swagger_ui_html_renders_oauth_action_redirect_behaviors():
     assert 'response.headers.get("X-FrameX-OAuth-Redirect")' in html_text
 
 
-def test_build_swagger_ui_html_renders_logout_button_conditionally():
+def test_build_swagger_ui_html_configures_auth_controls():
     enabled_html = build_swagger_ui_html(
         openapi_url="/api/v1/openapi.json",
         title="FrameX Docs",
@@ -493,10 +493,9 @@ def test_build_swagger_ui_html_renders_logout_button_conditionally():
     assert 'form.action = "/auth/logout"' in enabled_html
     assert 'window.confirm("Are you sure you want to sign out?")' in enabled_html
     assert 'button.textContent = "Sign out"' in enabled_html
-    assert "let swaggerReady = false;" in enabled_html
-    assert "if (!swaggerReady || !logoutEnabled" in enabled_html
-    assert "swaggerReady = true;" in enabled_html
     assert "const logoutEnabled = false;" in disabled_html
+    assert "persistAuthorization: false" in enabled_html
+    assert "persistAuthorization: false" in disabled_html
 
 
 def test_build_swagger_ui_html_renders_loaded_plugin_count_without_failures():
@@ -510,8 +509,25 @@ def test_build_swagger_ui_html_renders_loaded_plugin_count_without_failures():
     ).body.decode()  # type: ignore[union-attr]
 
     assert "Plugins: 2 loaded · 0 failed" in html_text
-    assert '<div id="docs-plugin-status" class="docs-plugin-status"' in html_text
-    assert 'aria-label="Plugins: 2 loaded · 0 failed"' in html_text
+    assert '<details id="docs-plugin-status"' not in html_text
+
+
+def test_docs_shows_isolated_status_without_private_metadata():
+    html_text = build_swagger_ui_html(
+        openapi_url="/api/v1/openapi.json",
+        title="FrameX Docs",
+        plugin_infos={
+            "ready_plugin": RuntimePluginInfo(plugin_id="ready_plugin", status="READY"),
+            "two": RuntimePluginInfo(plugin_id="two", status="STARTING", repo_url="https://example.test/private"),
+            "three": RuntimePluginInfo(plugin_id="<three>", status="TIMEOUT", load_error="Initialization timed out"),
+        },
+    ).body.decode()  # type: ignore[union-attr]
+    assert "Plugins: 1 loaded · 1 loading · 1 failed" in html_text
+    assert "ready_plugin" not in html_text
+    assert "Loading plugins..." in html_text
+    assert "&lt;three&gt;" in html_text
+    assert "<strong>TIMEOUT</strong> Initialization timed out" in html_text
+    assert "example.test/private" not in html_text
 
 
 def test_build_swagger_ui_html_renders_compact_runtime_status_layout():
@@ -521,6 +537,7 @@ def test_build_swagger_ui_html_renders_compact_runtime_status_layout():
     ).body.decode()  # type: ignore[union-attr]
 
     assert 'class="docs-runtime-header"' in html_text
+    assert '<div id="docs-plugin-status"' in html_text
     assert 'class="docs-status-label">Plugins</span>' in html_text
     assert "header.prepend(...Array.from(runtimeStatus.children));" in html_text
     assert "runtimeStatus.appendChild(status);" in html_text

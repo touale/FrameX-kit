@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1080" height="432" viewBox="0 0 1080 432" role="img" aria-labelledby="title desc">
+  <title id="title">One Python heap allocation under exec and forkserver</title>
+  <desc id="desc">With exec, A and B allocate separate pages. After fork, both workers and
+    the preloader P map the same physical page. On the first write by B, the kernel gives
+    B a private copy. A and P keep the original page.</desc>
+  <defs>
+    <style>
+      text { fill: #1b1d21; font: 600 23px Inter, Arial, sans-serif; text-anchor: middle }
+      .code { font: 600 24px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #fff }
+      .hint { font-size: 21px; font-weight: 400; fill: #565e69 }
+      .label { fill: #202225 }
+      .node { fill: white; stroke: #c6cbd3; stroke-width: 1.7 }
+      .page { fill: #f5f6f8; stroke: #c6cbd3; stroke-width: 1.7 }
+      .copy { fill: #edf5ff; stroke: #3182eb; stroke-width: 2 }
+      .blue { fill: #105ebe }
+      .map { fill: none; stroke: #40464f; stroke-width: 2; marker-end: url(#tip) }
+      @media (max-width: 600px) {
+        text { font-size: 31px }
+        .code { font-size: 27px }
+        .hint { font-size: 28px }
+        .detail { display: none }
+      }
+    </style>
+    <marker id="tip" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 1 10 6 2 11" fill="none" stroke="#40464f" stroke-linecap="round" stroke-width="2"/>
+    </marker>
+    <g id="process">
+      <rect class="node" x="-40" y="-29" width="80" height="58" rx="10"/>
+    </g>
+    <g id="forked">
+      <use xlink:href="#process" x="-108"/>
+      <use xlink:href="#process"/>
+      <use xlink:href="#process" x="108"/>
+      <text x="-108" y="9">P</text>
+      <text y="9">A</text>
+      <text x="108" y="9">B</text>
+    </g>
+    <rect id="original" class="page" x="-70" width="140" height="62" rx="9"/>
+  </defs>
+  <rect width="1080" height="432" fill="white"/>
+  <path d="M354 24V414M723 96V414" stroke="#d9dde3" stroke-width="1.6"/>
+  <rect class="label" x="71" y="22" width="212" height="44" rx="9"/>
+  <text class="code" x="177" y="53">exec</text>
+  <rect class="label" x="612" y="22" width="212" height="44" rx="9"/>
+  <text class="code" x="718" y="53">forkserver</text>
+
+  <g id="separate" transform="translate(177 0)">
+    <text class="hint" y="119">After <tspan class="detail">separate </tspan>imports</text>
+    <use xlink:href="#process" x="-78" y="187"/>
+    <use xlink:href="#process" x="78" y="187"/>
+    <text x="-78" y="196">A</text>
+    <text x="78" y="196">B</text>
+    <path class="map" d="M-78 217V285"/>
+    <path class="map" d="M78 217V285"/>
+    <use xlink:href="#original" x="-78" y="291"/>
+    <use xlink:href="#original" x="78" y="291"/>
+    <text x="-78" y="330">Page 1</text>
+    <text x="78" y="330">Page 2</text>
+    <text class="hint" y="398">Two private pages</text>
+  </g>
+  <g id="shared" transform="translate(539 0)">
+    <text class="hint" y="119">After fork()</text>
+    <use xlink:href="#forked" y="187"/>
+    <path class="map" d="M-108 217V240Q-108 253-95 253H-53Q-40 253-40 266V285"/>
+    <path class="map" d="M0 217V285"/>
+    <path class="map" d="M108 217V240Q108 253 95 253H53Q40 253 40 266V285"/>
+    <use xlink:href="#original" y="291"/>
+    <text y="330">Page 1</text>
+    <text class="hint" y="398">One shared page</text>
+  </g>
+  <g id="write" transform="translate(900 0)">
+    <text class="hint" y="119">After B writes</text>
+    <use xlink:href="#forked" y="187"/>
+    <path class="map" d="M-108 217V285"/>
+    <path class="map" d="M0 217V240Q0 253-13 253H-35Q-48 253-48 266V285"/>
+    <path class="map" d="M108 217V240Q108 253 95 253H91Q78 253 78 266V285"/>
+    <use xlink:href="#original" x="-78" y="291"/>
+    <rect class="copy" x="8" y="291" width="140" height="62" rx="9"/>
+    <text x="-78" y="330">Page 1</text>
+    <text class="blue" x="78" y="330">Page 2</text>
+    <text class="hint" x="-78" y="398">Shared</text>
+    <text class="hint blue" x="78" y="398">Private copy</text>
+  </g>
+</svg>

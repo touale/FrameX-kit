@@ -1,9 +1,11 @@
 import inspect
 import json
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, cast
 
 import httpx
+from anyio import CancelScope
 from pydantic import BaseModel, create_model
 from starlette import status
 from typing_extensions import override
@@ -30,7 +32,7 @@ from framex.utils import build_plugin_description, cache_decode, cache_encode, s
 __plugin_meta__ = PluginMetadata(
     name="proxy",
     version=VERSION,
-    description="proxy 是 FrameX 的核心系统插件, 作为透明代理转发 API 请求至外部 HTTP 端点并返回响应。",
+    description="proxy is a core FrameX plugin that transparently forwards API requests to external HTTP endpoints and returns their responses.",
     author="touale",
     url="https://github.com/touale/FrameX-kit",
     required_remote_apis=[],
@@ -43,12 +45,18 @@ class ProxyPlugin(BasePlugin):
     def __init__(self, **kwargs: Any) -> None:
         self.func_map: dict[str, Any] = {}
         self.proxy_func_map: dict[str, ProxyFunc] = {}
-        self.time_out = settings.timeout
+        self.client = httpx.AsyncClient(
+            timeout=settings.timeout, cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[]))
+        )
         self.init_proxy_func_route = False
+        self.local_function_call: Callable[[str, dict[str, Any]], Awaitable[str]] | None = None
         super().__init__(**kwargs)
 
     @override
     async def on_start(self) -> None:
+        if self.local_function_call:
+            await self.register_proxy_func_route()
+            self.init_proxy_func_route = True
         if not settings.proxy_url_list:  # pragma: no cover
             logger.opt(colors=True).warning("<y>No url provided, skipping proxy plugin</y>")
             return
@@ -75,14 +83,13 @@ class ProxyPlugin(BasePlugin):
             headers = {"Authorization": auth_api_key[0]}  # Use the first auth key set
         else:  # pragma: no cover
             headers = None
-        async with httpx.AsyncClient(timeout=self.time_out) as client:
-            response = await client.get(f"{url}{docs_path}", headers=headers)
-            if response.status_code != status.HTTP_200_OK:  # pragma: no cover
-                logger.error(
-                    f"Failed to get openai docs from {url}, status code: {response.status_code}, response: {response.text}"
-                )
-            response.raise_for_status()
-            return cast(dict[str, Any], response.json())
+        response = await self.client.get(f"{url}{docs_path}", headers=headers)
+        if response.status_code != status.HTTP_200_OK:  # pragma: no cover
+            logger.error(
+                f"Failed to get openai docs from {url}, status code: {response.status_code}, response: {response.text}"
+            )
+        response.raise_for_status()
+        return cast(dict[str, Any], response.json())
 
     async def _parse_openai_docs(self, url: str, docs_path: str = "/api/v1/openapi.json") -> None:
         adapter: BaseAdapter = get_adapter()
@@ -185,7 +192,7 @@ class ProxyPlugin(BasePlugin):
                     handle=handle,
                     stream=is_stream,
                     direct_output=True,
-                    tags=[f"{__plugin_meta__.name}({url})"],
+                    tags=[__plugin_meta__.name],
                     description=description,
                 )
 
@@ -249,22 +256,22 @@ class ProxyPlugin(BasePlugin):
         if stream:
 
             async def stream_generator() -> AsyncGenerator[str, None]:
-                async with (
-                    httpx.AsyncClient(timeout=self.time_out) as client,
-                    client.stream(**kwargs) as response,
-                ):
+                response = await self.client.send(self.client.build_request(**kwargs), stream=True)
+                try:
                     response.raise_for_status()
                     async for chunk in response.aiter_text():
                         yield chunk
+                finally:
+                    with CancelScope(shield=True):
+                        await response.aclose()
 
             return stream_generator()
-        async with httpx.AsyncClient(timeout=self.time_out) as client:
-            response = await client.request(**kwargs)
-            response.raise_for_status()
-            try:
-                return cast(dict, response.json())
-            except json.JSONDecodeError:
-                return response.text
+        response = await self.client.request(**kwargs)
+        response.raise_for_status()
+        try:
+            return cast(dict, response.json())
+        except json.JSONDecodeError:
+            return response.text
 
     def _create_dynamic_method(
         self,
@@ -370,15 +377,17 @@ class ProxyPlugin(BasePlugin):
         return True
 
     async def call_proxy_function(self, func_name: str, data: str) -> str:
-        decode_func_name = cache_decode(func_name)
-        decode_kwargs = cache_decode(data)
+        decode_func_name = cache_decode(func_name, restore_types=False)
         if proxy_func := self.proxy_func_map.get(decode_func_name):
             if proxy_func.is_remote:
                 kwargs = {"model": ProxyFuncHttpBody(data=data, func_name=func_name)}
             else:
-                kwargs = decode_kwargs
+                kwargs = cache_decode(data)
             tag = "remote" if proxy_func.is_remote else "local"
             logger.info(f"Calling proxy function[{tag}]: {decode_func_name}")
             res = await proxy_func.func(**kwargs)
             return res if proxy_func.is_remote else cache_encode(res)
+        if self.local_function_call:
+            # Only the owner knows the callback's parameter types.
+            return await self.local_function_call(decode_func_name, cache_decode(data, restore_types=False))
         raise RuntimeError(f"Proxy function({decode_func_name}) not registered")

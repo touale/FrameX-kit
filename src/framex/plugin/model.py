@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import ModuleType
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -46,6 +46,7 @@ class RuntimePluginInfo(BaseModel):
     version: str | None = None
     repo_url: str | None = None
     load_error: str | None = None
+    status: Literal["DISCOVERED", "STARTING", "READY", "FAILED", "TIMEOUT"] | None = None
 
 
 @dataclass(eq=False)

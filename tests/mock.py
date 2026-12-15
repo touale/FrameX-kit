@@ -1,111 +1,70 @@
-from typing import Any
-from unittest.mock import MagicMock
+from fastapi import FastAPI, HTTPException, Request
+from starlette.datastructures import UploadFile
 
-from framex.utils import cache_decode
+from framex.utils import cache_decode, cache_encode
 from tests.consts import MOCK_RESPONSE
 
-
-async def mock_get(_, url: str, *__, **kwargs: Any):
-    resp = MagicMock()
-    resp.raise_for_status.return_value = None
-
-    headers = kwargs.get("headers", {})
-    if headers.get("Authorization") != "i_am_proxy_docs_auth_keys":
-        resp.json.return_value = {
-            "status": 401,
-            "message": f"Invalid API Key({headers.get('Authorization')}) for API(/api/v1/proxy/mock/auth/get)",
-        }
-    elif url.endswith("/api/v1/openapi.json"):
-        resp.json.return_value = MOCK_RESPONSE
-    else:
-        raise AssertionError(f"Unexpected request: {url}")
-
-    return resp
+upstream = FastAPI(openapi_url=None)
 
 
-async def mock_request(_, method: str, url: str, **kwargs: Any):
-    params = kwargs.get("params")
-    body = kwargs.get("json") or kwargs.get("data")
-    files = kwargs.get("files")
-    headers = kwargs.get("headers", {})
+@upstream.get("/api/v1/openapi.json")
+async def upstream_docs(request: Request):
+    if request.headers.get("Authorization") != "i_am_proxy_docs_auth_keys":
+        raise HTTPException(401)
+    return MOCK_RESPONSE
 
-    resp = MagicMock()
-    resp.raise_for_status.return_value = None
-    if url.endswith("/proxy/mock/get") and method == "GET":
-        resp.json.return_value = {
-            "method": "GET",
-            "params": params,
-        }
-    elif url.endswith("/proxy/mock/post") and method == "POST":
-        resp.json.return_value = {
-            "method": "POST",
-            "params": params,
-        }
-    elif url.endswith("/proxy/mock/post_model") and method == "POST":
-        resp.json.return_value = {
-            "method": "POST",
-            "body": body,
-        }
-    elif url.endswith("/proxy/mock/upload") and method == "POST":
-        resp.json.return_value = {
-            "method": "POST",
-            "params": params,
-            "body": body,
+
+@upstream.get("/api/v1/proxy/mock/info")
+async def upstream_info():
+    return {"info": "i_am_mock_proxy_info"}
+
+
+@upstream.get("/api/v1/proxy/mock/value")
+async def upstream_value():
+    return {"status": 200, "data": {"value": 42}}
+
+
+@upstream.get("/proxy/mock/get")
+@upstream.post("/proxy/mock/post")
+@upstream.get("/proxy/mock/auth/get")
+@upstream.get("/proxy/mock/auth/sget")
+async def upstream_echo(request: Request):
+    key = {
+        "/proxy/mock/auth/get": "i_am_proxy_general_auth_keys",
+        "/proxy/mock/auth/sget": "i_am_proxy_special_auth_keys",
+    }.get(request.url.path)
+    if key and request.headers.get("Authorization") != key:
+        raise HTTPException(401)
+    return {"method": request.method, "params": dict(request.query_params)}
+
+
+@upstream.post("/proxy/mock/post_model")
+async def upstream_model(request: Request):
+    return {"method": request.method, "body": await request.json()}
+
+
+@upstream.post("/proxy/mock/upload")
+async def upstream_upload(request: Request):
+    async with request.form() as form:
+        return {
+            "method": request.method,
+            "params": dict(request.query_params),
+            "body": {k: item for k, item in form.items() if isinstance(item, str)},
             "files": [
-                {
-                    "field": field_name,
-                    "filename": file_info[0],
-                    "content_type": file_info[2],
-                }
-                for field_name, file_info in (files or [])
+                {"field": k, "filename": item.filename, "content_type": item.content_type}
+                for k, item in form.multi_items()
+                if isinstance(item, UploadFile)
             ],
         }
-    elif url.endswith("/proxy/mock/info") and method == "GET":
-        resp.json.return_value = {
-            "info": "i_am_mock_proxy_info",
-        }
-    elif url.endswith("/proxy/mock/auth/get") and method == "GET":
-        if headers.get("Authorization") != "i_am_proxy_general_auth_keys":
-            resp.json.return_value = {
-                "status": 401,
-                "message": f"Invalid API Key({headers.get('Authorization')}) for API(/api/v1/proxy/mock/auth/get)",
-            }
-        else:
-            resp.json.return_value = {
-                "method": "GET",
-                "params": params,
-            }
-    elif url.endswith("/proxy/mock/auth/sget") and method == "GET":
-        if headers.get("Authorization") != "i_am_proxy_special_auth_keys":
-            resp.json.return_value = {
-                "status": 401,
-                "message": f"Invalid API Key({headers.get('Authorization')}) for API(/api/v1/proxy/mock/auth/get)",
-            }
-        else:
-            resp.json.return_value = {
-                "method": "GET",
-                "params": params,
-            }
-    elif url.endswith("/proxy/remote") and method == "POST":
-        if headers.get("Authorization") not in {"i_am_local_proxy_auth_keys", "i_am_proxy_func_auth_keys"}:
-            resp.json.return_value = {
-                "status": 401,
-                "message": f"Invalid API Key({headers.get('Authorization')}) for API(/api/v1/proxy/mock/auth/get)",
-            }
-        else:
-            json_data = kwargs.get("json", {})
-            func_name = json_data.get("func_name")
-            data = json_data.get("data", {})
-            if not func_name or not data:
-                raise ValueError("Missing required fields: func_name and data")
-            decode_func_name = cache_decode(func_name)
-            decode_data = cache_decode(data)
-            res = {"result": decode_func_name, "data": decode_data}
-            resp.json.return_value = {"status": 200, "data": res}
-    else:
-        raise AssertionError(f"Unexpected request: {method} {url}")
 
-    return resp
+
+@upstream.post("/api/v1/proxy/remote")
+async def upstream_function(request: Request):
+    if request.headers.get("Authorization") != "i_am_proxy_func_auth_keys":
+        raise HTTPException(401)
+    body = await request.json()
+    result = {"result": cache_decode(body["func_name"]), "data": cache_decode(body["data"])}
+    return {"status": 200, "data": cache_encode(result)}
 
 
 def mock_repository_fetch_json(url: str, headers: dict[str, str] | None = None):

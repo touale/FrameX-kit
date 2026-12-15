@@ -17,16 +17,16 @@ class TestGetAdapter:
         adapter_module._adapter = None
 
     def test_get_adapter_returns_local_adapter_when_ray_disabled(self):
-        """Test get_adapter returns LocalAdapter when use_ray is False."""
-        with patch("framex.adapter.settings.server.use_ray", False):
+        """Test get_adapter returns LocalAdapter when the engine is local."""
+        with patch("framex.adapter.settings.server.engine", "single"):
             adapter = get_adapter()
             assert isinstance(adapter, LocalAdapter)
             assert isinstance(adapter, BaseAdapter)
 
     def test_get_adapter_returns_ray_adapter_when_ray_enabled(self):
-        """Test get_adapter returns RayAdapter when use_ray is True."""
+        """Test get_adapter returns RayAdapter when the engine is ray."""
         with (
-            patch("framex.adapter.settings.server.use_ray", True),
+            patch("framex.adapter.settings.server.engine", "ray"),
             patch("framex.adapter.ray_adapter.RayAdapter") as mock_ray_adapter,
         ):
             mock_instance = MagicMock()
@@ -38,14 +38,14 @@ class TestGetAdapter:
 
     def test_get_adapter_returns_same_instance_on_multiple_calls(self):
         """Test get_adapter returns the same singleton instance."""
-        with patch("framex.adapter.settings.server.use_ray", False):
+        with patch("framex.adapter.settings.server.engine", "single"):
             adapter1 = get_adapter()
             adapter2 = get_adapter()
             assert adapter1 is adapter2
 
     def test_get_adapter_caches_local_adapter(self):
         """Test that LocalAdapter is cached after first call."""
-        with patch("framex.adapter.settings.server.use_ray", False):
+        with patch("framex.adapter.settings.server.engine", "single"):
             adapter1 = get_adapter()
             # Second call should return cached instance
             adapter2 = get_adapter()
@@ -55,7 +55,7 @@ class TestGetAdapter:
     def test_get_adapter_caches_ray_adapter(self):
         """Test that RayAdapter is cached after first call."""
         with (
-            patch("framex.adapter.settings.server.use_ray", True),
+            patch("framex.adapter.settings.server.engine", "ray"),
             patch("framex.adapter.ray_adapter.RayAdapter") as mock_ray_adapter,
         ):
             mock_instance = MagicMock()
@@ -70,8 +70,8 @@ class TestGetAdapter:
 
     def test_get_adapter_lazy_imports_ray_adapter(self):
         """Test that RayAdapter is only imported when needed."""
-        with patch("framex.adapter.settings.server.use_ray", False):  # noqa
-            # Import should not happen when use_ray is False
+        with patch("framex.adapter.settings.server.engine", "single"):  # noqa
+            # Import should not happen when the engine is local
             with patch("framex.adapter.ray_adapter") as mock_ray_module:
                 get_adapter()
                 # RayAdapter module should not be accessed
@@ -89,7 +89,7 @@ class TestGetAdapter:
         import framex.adapter as adapter_module
 
         adapter_module._adapter = None
-        with patch("framex.adapter.settings.server.use_ray", False):
+        with patch("framex.adapter.settings.server.engine", "single"):
             get_adapter()
             assert adapter_module._adapter is not None
             assert isinstance(adapter_module._adapter, LocalAdapter)
@@ -100,12 +100,12 @@ class TestGetAdapter:
 
         adapter_module._adapter = None
 
-        with patch("framex.adapter.settings.server.use_ray", False):
+        with patch("framex.adapter.settings.server.engine", "single"):
             adapter1 = get_adapter()
             assert isinstance(adapter1, LocalAdapter)
 
         # Change setting, but adapter should still be the same
-        with patch("framex.adapter.settings.server.use_ray", True):
+        with patch("framex.adapter.settings.server.engine", "ray"):
             adapter2 = get_adapter()
             # Should still be the same LocalAdapter instance
             assert adapter2 is adapter1

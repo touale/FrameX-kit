@@ -2,7 +2,6 @@
 
 import json
 from typing import Any
-from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -84,14 +83,15 @@ class TestCreateFastAPIApplication:
     def test_docs_response_uses_runtime_plugin_status(self):
         app = create_fastapi_application()
         app.state.plugin_info_map = {
-            "loaded": RuntimePluginInfo(plugin_id="loaded"),
+            "echo": RuntimePluginInfo(plugin_id="echo"),
+            "proxy": RuntimePluginInfo(plugin_id="proxy"),
             "failed": RuntimePluginInfo(plugin_id="failed", load_error="ImportError: unavailable"),
         }
 
         response = TestClient(app).get("/docs")
 
         assert response.status_code == status.HTTP_200_OK
-        assert "Plugins: 1 loaded · 1 failed" in response.text
+        assert "Plugins: 2 loaded · 1 failed" in response.text
         assert "ImportError: unavailable" in response.text
 
 
@@ -922,15 +922,8 @@ class TestDocsActionButtons:
         assert data["open_url"] is None
 
 
-class TestLifespanBehavior:
-    @patch("framex.config.settings")
-    def test_lifespan_without_ray(self, mock_settings):
-        mock_settings.server.use_ray = False
-        app = create_fastapi_application()
-        assert app.router.lifespan_context is not None
-
-    @patch("framex.config.settings")
-    def test_lifespan_with_ray(self, mock_settings):
-        mock_settings.server.use_ray = True
-        app = create_fastapi_application()
-        assert app.router.lifespan_context is not None
+@pytest.mark.parametrize("engine", ["single", "exec", "ray"])
+def test_lifespan_without_plugins(monkeypatch, engine):
+    monkeypatch.setattr(settings.server, "engine", engine)
+    with TestClient(create_fastapi_application()) as client:
+        assert client.get("/health").json() == "ok"

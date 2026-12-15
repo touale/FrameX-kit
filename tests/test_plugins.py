@@ -1,8 +1,9 @@
 import importlib
 from collections.abc import Callable
-from functools import wraps
+from functools import partial, wraps
 from typing import Any, Literal, Optional, Union, get_args, get_origin
 
+import httpx
 import pytest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -287,6 +288,7 @@ async def test_on_proxy_local_call():
     assert model.model.name == "sub_name"
 
 
+@pytest.mark.usefixtures("client")
 async def test_on_proxy_remote_call():
     res = await remote_exchange_key_value(
         a_str="test", b_int=123, c_model=ExchangeModel(id="id_1", name=100, model=SubModel(id=1, name="sub_name"))
@@ -299,45 +301,35 @@ async def test_on_proxy_remote_call():
     }
 
 
-async def test_proxy_stream_closes_client_when_iteration_fails(monkeypatch):
+async def test_proxy_reuses_client_without_sharing_cookies_or_leaking_streams(monkeypatch):
     proxy_module = importlib.import_module("framex.plugins.proxy")
-    proxy_plugin_class = getattr(proxy_module, "ProxyPlugin")
+    closed = []
 
-    class FakeResponse:
-        def raise_for_status(self):
-            pass
-
-        async def aiter_text(self):
-            yield "first"
+    class FailingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"first"
             raise RuntimeError("upstream failed")
 
-    class FakeStreamContext:
-        async def __aenter__(self):
-            return FakeResponse()
+        async def aclose(self):
+            closed.append(True)
 
-        async def __aexit__(self, *_):
-            return False
+    def respond(request):
+        assert "cookie" not in request.headers
+        if request.url.path == "/stream":
+            return httpx.Response(200, stream=FailingStream())
+        return httpx.Response(200, headers={"Set-Cookie": "user=first"}, json={"ok": True})
 
-    class FakeClient:
-        def __init__(self):
-            self.exited = False
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
-            self.exited = True
-
-        def stream(self, **_):
-            return FakeStreamContext()
-
-    client = FakeClient()
-    monkeypatch.setattr(proxy_module.httpx, "AsyncClient", lambda **_: client)
-    plugin = proxy_plugin_class.__new__(proxy_plugin_class)
-    plugin.time_out = 1
-
-    stream = await plugin.fetch_response(stream=True, method="GET", url="https://example.com/stream")
-
-    with pytest.raises(RuntimeError, match="upstream failed"):
-        [chunk async for chunk in stream]
-    assert client.exited is True
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond)))
+    plugin = proxy_module.ProxyPlugin()
+    async with plugin.client:
+        assert await plugin.fetch_response(method="GET", url="https://example.test/") == {"ok": True}
+        stream = await plugin.fetch_response(stream=True, method="GET", url="https://example.test/stream")
+        with pytest.raises(RuntimeError, match="upstream failed"):
+            [chunk async for chunk in stream]
+        assert closed == [True]
+        stream = await plugin.fetch_response(stream=True, method="GET", url="https://example.test/stream")
+        assert await anext(stream) == "first"
+        await stream.aclose()
+        assert closed == [True, True]
+        assert await plugin.fetch_response(method="GET", url="https://example.test/") == {"ok": True}
+    assert plugin.client.is_closed

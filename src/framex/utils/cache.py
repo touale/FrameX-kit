@@ -38,7 +38,7 @@ def cache_encode(data: Any) -> str:
     return base64.b64encode(encrypted).decode("ascii")
 
 
-def cache_decode(res: Any) -> Any:
+def cache_decode(res: Any, *, restore_types: bool = True) -> Any:
     current = res
     while isinstance(current, str):
         try:
@@ -59,6 +59,8 @@ def cache_decode(res: Any) -> Any:
 
         if isinstance(item, dict):
             if item.get("__type__") == "dynamic_obj":
+                if not restore_types:
+                    return restore_models(item["data"])
                 try:
                     module = importlib.import_module(item["__module__"])
                     cls = getattr(module, item["__class__"])

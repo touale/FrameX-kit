@@ -12,6 +12,7 @@ import framex
 import framex.plugin as plugin_module
 import framex.plugin.load as load_module
 import framex.plugin.manage as manage_module
+from framex.consts import VERSION
 from framex.plugin.manage import PluginManager
 from framex.plugin.preflight import inspect_plugin_sources
 from framex.utils.docs import build_swagger_ui_html
@@ -169,7 +170,7 @@ def test_preflight_rejects_before_any_plugin_code_executes(plugin_tree, source, 
         f"from pathlib import Path\nPath({str(marker)!r}).touch()\n" + textwrap.dedent(source),
     )
 
-    assert framex.load_plugins("preflight_sample") == set()
+    assert manager.load_plugins(["preflight_sample"]) == set()
     assert not marker.exists()
     assert "preflight_sample" not in sys.modules
     assert manager._plugins == {}
@@ -188,11 +189,11 @@ def test_preflight_checks_unimported_submodules_and_does_not_retry(plugin_tree):
     violation = package / "service" / "application.py"
     _write(violation, "from fastapi import FastAPI\napp = FastAPI()")
 
-    assert framex.load_plugins("preflight_sample") == set()
+    assert manager.load_plugins(["preflight_sample"]) == set()
     error = manager._plugin_load_errors["preflight_sample"]
     assert "service/application.py:2" in error
     _write(violation, "")
-    assert framex.load_plugins("preflight_sample") == set()
+    assert manager.load_plugins(["preflight_sample"]) == set()
     assert manager._plugin_load_errors["preflight_sample"] == error
 
 
@@ -204,7 +205,7 @@ def test_directory_discovery_keeps_valid_siblings(plugin_tree, selector):
     _write(directory / "good.py", _METADATA)
     _write(directory / "bad.py", "from framex.driver.ingress import app")
 
-    plugins = framex.load_plugins(str(directory) if selector == "directory" else selector)
+    plugins = manager.load_plugins([str(directory) if selector == "directory" else selector])
 
     assert {plugin.name for plugin in plugins} == {"good"}
     assert "bad" in manager._plugin_load_errors
@@ -223,7 +224,7 @@ def test_parent_package_is_checked_before_discovery_or_import(plugin_tree, selec
     _write(directory / "__init__.py", "")
     _write(directory / "good.py", _METADATA)
 
-    assert framex.load_plugins(str(directory) if selector == "directory" else selector) == set()
+    assert manager.load_plugins([str(directory) if selector == "directory" else selector]) == set()
     assert not marker.exists()
     assert "preflight_sample" not in sys.modules
     assert manager._plugins == {}
@@ -236,7 +237,7 @@ def test_namespace_discovery_checks_source_parents(plugin_tree, unsafe_parent):
         _write(package / "__init__.py", "from framex.driver.ingress import app")
     _write(package / "plugins" / "good.py", _METADATA)
 
-    plugins = framex.load_plugins("preflight_sample.plugins")
+    plugins = manager.load_plugins(["preflight_sample.plugins"])
 
     assert {plugin.name for plugin in plugins} == (set() if unsafe_parent else {"good"})
     if unsafe_parent:
@@ -250,7 +251,7 @@ def test_single_file_checks_local_imports_outside_its_package(plugin_tree):
     _write(package / "plugins" / "__init__.py", "")
     _write(package / "plugins" / "algorithm.py", _METADATA + "\nfrom preflight_sample import helpers")
 
-    assert framex.load_plugins("preflight_sample.plugins.algorithm") == set()
+    assert manager.load_plugins(["preflight_sample.plugins.algorithm"]) == set()
     assert "helpers.py:1" in manager._plugin_load_errors["algorithm"]
     assert "preflight_sample" not in sys.modules
 
@@ -267,7 +268,7 @@ def test_dependency_cannot_import_another_configured_plugin_without_full_preflig
     )
     _write(directory / "dependency" / "application.py", "from fastapi import FastAPI\napp = FastAPI()")
 
-    assert framex.load_plugins(str(directory)) == set()
+    assert manager.load_plugins([str(directory)]) == set()
     assert manager._plugins == {}
     assert not marker.exists()
     assert "consumer" in manager._plugin_load_errors
@@ -281,7 +282,7 @@ def test_single_file_follows_literal_dynamic_local_imports(plugin_tree):
         package / "algorithm.py",
         _METADATA + "\nfrom importlib import import_module as load\nload('preflight_sample.helpers')",
     )
-    assert framex.load_plugins("preflight_sample.algorithm") == set()
+    assert manager.load_plugins(["preflight_sample.algorithm"]) == set()
     assert "helpers.py:2" in manager._plugin_load_errors["algorithm"]
 
 
@@ -297,7 +298,7 @@ def test_unreadable_source_is_rejected_without_importing(plugin_tree, monkeypatc
         return original_read(path)
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
-    assert framex.load_plugins("preflight_sample") == set()
+    assert manager.load_plugins(["preflight_sample"]) == set()
     assert "Cannot read or compile" in manager._plugin_load_errors["preflight_sample"]
     assert "preflight_sample" not in sys.modules
 
@@ -330,7 +331,7 @@ class Algorithm(BasePlugin):
 """,
     )
 
-    plugins = framex.load_plugins("preflight_sample")
+    plugins = manager.load_plugins(["preflight_sample"])
 
     assert {plugin.name for plugin in plugins} == {"preflight_sample"}
     assert len(manager.http_plugin_apis) == 1
@@ -342,7 +343,7 @@ class Algorithm(BasePlugin):
 def test_unparseable_source_is_rejected_with_location(plugin_tree, source):
     package, manager = plugin_tree
     _write(package / "__init__.py", source)
-    assert framex.load_plugins("preflight_sample") == set()
+    assert manager.load_plugins(["preflight_sample"]) == set()
     assert "Cannot read or compile" in manager._plugin_load_errors["preflight_sample"]
 
 
@@ -353,7 +354,7 @@ def test_plugin_entry_without_source_is_rejected(plugin_tree):
     py_compile.compile(str(source), cfile=str(source.with_suffix(".pyc")), doraise=True)
     source.unlink()
 
-    assert framex.load_plugins("preflight_sample.algorithm") == set()
+    assert manager.load_plugins(["preflight_sample.algorithm"]) == set()
     assert "Source-only preflight required" in manager._plugin_load_errors["algorithm"]
 
 
@@ -363,27 +364,27 @@ def test_directory_discovery_rejects_native_entry_without_loading_it(plugin_tree
     _write(package / "plugins" / f"native{EXTENSION_SUFFIXES[0]}", "")
     _write(package / "plugins" / "good.py", _METADATA)
 
-    assert {plugin.name for plugin in framex.load_plugins(str(package / "plugins"))} == {"good"}
+    assert {plugin.name for plugin in manager.load_plugins([str(package / "plugins")])} == {"good"}
     assert "Source-only preflight required" in manager._plugin_load_errors["native"]
     assert "preflight_sample.plugins.native" not in sys.modules
 
 
 def test_admitted_source_is_executed_instead_of_cached_bytecode(plugin_tree):
-    package, _ = plugin_tree
+    package, manager = plugin_tree
     source = package / "__init__.py"
     marker = package / "bytecode_executed"
     _write(source, f"from pathlib import Path\nPath({str(marker)!r}).touch()")
     py_compile.compile(str(source), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
     _write(source, _METADATA)
 
-    assert len(framex.load_plugins("preflight_sample")) == 1
+    assert len(manager.load_plugins(["preflight_sample"])) == 1
     assert not marker.exists()
 
 
 def test_preflight_failure_is_rendered_in_existing_docs_status(plugin_tree):
-    package, _ = plugin_tree
+    package, manager = plugin_tree
     _write(package / "__init__.py", "from framex.driver.ingress import app")
-    framex.load_plugins("preflight_sample")
+    manager.load_plugins(["preflight_sample"])
 
     response = build_swagger_ui_html(
         openapi_url="/openapi.json", title="Test docs", plugin_infos=framex.plugin.get_runtime_plugin_infos()
@@ -394,6 +395,29 @@ def test_preflight_failure_is_rendered_in_existing_docs_status(plugin_tree):
     assert "__init__.py:1" in html
 
 
+def test_get_plugin(plugin_tree):
+    _, manager = plugin_tree
+    manager.load_plugins(["tests.plugins.export"])
+    plugin = framex.get_plugin("export")
+    assert plugin
+    assert plugin.version == VERSION
+    assert plugin.name == "export"
+    assert plugin.module_name == "tests.plugins.export"
+
+    assert plugin.config
+    assert plugin.config.model_dump() == {"id": 123, "name": "test"}
+
+
+def test_runtime_plugin_infos_include_import_failures(plugin_tree):
+    package, manager = plugin_tree
+    _write(package / "__init__.py", _METADATA)
+    manager.load_plugins(["preflight_sample", "tests.plugins.error_import"])
+    plugin_infos = plugin_module.get_runtime_plugin_infos()
+
+    assert plugin_infos["preflight_sample"].load_error is None
+    assert plugin_infos["error_import"].load_error == "Exception: This is an exception"
+
+
 def test_builtin_trust_uses_source_location_not_module_prefix(plugin_tree):
     package, _ = plugin_tree
     from framex.plugin.preflight import is_builtin_source
@@ -402,8 +426,7 @@ def test_builtin_trust_uses_source_location_not_module_prefix(plugin_tree):
     assert not is_builtin_source("framex.plugins.proxy", str(package / "__init__.py"))
 
 
-@pytest.mark.parametrize("use_ray", [False, True])
-def test_run_rejects_illegal_plugin_before_initializing_deployments(plugin_tree, monkeypatch, use_ray):
+def test_ray_preflight_runs_before_assembling_deployments(plugin_tree, monkeypatch):
     package, manager = plugin_tree
     _write(package / "__init__.py", "from framex.driver.ingress import app")
 
@@ -417,7 +440,7 @@ def test_run_rejects_illegal_plugin_before_initializing_deployments(plugin_tree,
 
     monkeypatch.setattr(plugin_module, "init_all_deployments", check_deployments)
     with pytest.raises(StopBeforeServingError):
-        framex.run(use_ray=use_ray, load_plugins=["preflight_sample"], load_builtin_plugins=[], enable_proxy=False)
+        framex.run(engine="ray", load_plugins=["preflight_sample"], load_builtin_plugins=[], enable_proxy=False)
     assert "preflight_sample" not in sys.modules
 
 
