@@ -19,18 +19,11 @@
 
 ## Overview
 
-FrameX helps split a Python service into independently developed plugins while exposing one consistent HTTP and internal API surface. It is useful when a service needs clear module ownership, plugin loading, optional proxy integration, and a path from local execution to Ray-backed serving.
+FrameX hosts independently developed Python plugins behind one FastAPI service. As plugins load, FrameX registers their HTTP routes and adds them to the shared API documentation at `/docs`.
 
-Core capabilities:
+![FrameX service architecture. Dashed arrows show plugin setup. Solid arrows show client requests, calls between plugins, and proxy requests to upstream APIs.](docs/assets/framex-architecture.svg)
 
-- plugin registration and discovery
-- FastAPI route generation from plugin methods
-- internal plugin API calls
-- optional Ray Serve execution
-- built-in example and proxy plugins
-- configuration from environment variables, TOML, and `pyproject.toml`
-
-![FrameX architecture](docs/assets/framex-architecture.svg)
+Each request goes to the plugin that owns the matching route. Here, Plugin A declares a dependency on Plugin B and [calls its API](#calling-other-plugins) through FrameX. The optional [proxy plugin](#use-proxy-plugin) forwards selected requests to upstream services.
 
 ## What Problem It Solves
 
@@ -78,7 +71,7 @@ FrameX requires Python 3.11 or newer.
 
 ## Quick Start
 
-Create a plugin module:
+Save the first plugin as `foo.py`.
 
 ```python
 from pydantic import BaseModel
@@ -137,6 +130,8 @@ framex run --load-builtin-plugins echo
 ## Calling Other Plugins
 
 A plugin can call another plugin through FrameX instead of importing the other plugin's implementation directly. Declare the APIs it depends on in `required_remote_apis`, then call them with `self._call_remote_api(...)`.
+
+Save this plugin as `consumer.py` alongside `foo.py`.
 
 ```python
 from framex.consts import VERSION
@@ -280,7 +275,7 @@ Select an engine with `SERVER__ENGINE=exec`, `framex run --engine exec` or `fram
 
 ## Documentation
 
-See the [online documentation](https://touale.github.io/FrameX-kit/) for plugin APIs, proxy mode, Ray mode, authentication, and advanced configuration.
+See the [architecture overview](book/src/overview.md) and [execution engine diagram](book/src/basic_usage/plugin_loading_&_startup.md#execution-engines) for request paths and process boundaries. The [online documentation](https://touale.github.io/FrameX-kit/) covers plugin APIs, proxying, authentication, and configuration.
 
 ## License
 

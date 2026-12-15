@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="684" viewBox="0 59 1080 684"
+     role="img" aria-labelledby="title description">
+  <title id="title">FrameX · exec and forkserver · Worker startup</title>
+  <desc id="description">The worker submits its routes before running on_start. The host registers the
+    routes but returns 503 until the worker reports its private port and passes
+    the host's health check. The host then marks the worker READY.</desc>
+  <defs>
+    <style>
+      text { font: 600 22px Inter, Arial, sans-serif; fill: #1b1d21; text-anchor: middle }
+      .head { font-size: 28px; font-weight: 700 }
+      .bold { font-weight: 700 }
+      .code { font: 20px "Liberation Mono", Consolas, monospace }
+      .strong { font-weight: 700 }
+      .small { font-weight: 400; font-size: 20px }
+      .dim { fill: #565e69 }
+      .blue { fill: #105ebe }
+      .area { fill: white; stroke: #c6cbd3; stroke-width: 1.7 }
+      .flow { fill: none; stroke: #286fd5; stroke-width: 2.5; marker-end: url(#arrow) }
+      .control { fill: none; stroke: #41474e; stroke-width: 2; marker-end: url(#setup-arrow) }
+      .lifeline { fill: none; stroke: #b6bdc6; stroke-width: 1.9; stroke-dasharray: 6 5 }
+      .split { stroke: #d8dce2; stroke-width: 1.5 }
+      .unknown, .waiting { fill: #f5f6f8 }
+      .ready { fill: #edf5ff; stroke: #3182eb; stroke-width: 2 }
+      text { paint-order: stroke; stroke: #fff; stroke-width: 9; stroke-linejoin: round }
+      #public-route text, #processes text { stroke: none }
+      @media (max-width: 600px) {
+        .code { font-size: 24px }
+        .strong, .bold { font-size: 31px }
+        .head { font-size: 40px }
+        .small { font-size: 27px }
+        .detail { display: none }
+        #public-route .small { font-size: 26px }
+        #public-route .bold { font-size: 29px }
+        #startup .strong { transform: translateY(-4px) }
+      }
+    </style>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 1 10 6 2 11" stroke="#286fd5" fill="none" stroke-width="2" stroke-linecap="round"/>
+    </marker>
+    <marker id="setup-arrow" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 1 10 6 2 11" stroke="#41474e" fill="none" stroke-width="2" stroke-linecap="round"/>
+    </marker>
+  </defs>
+  <rect y="59" width="1080" height="684" rx="12" fill="#fff"/>
+  <g id="public-route">
+    <text x="117" y="129" class="bold">Public route</text>
+    <rect x="19" y="158" width="196" height="137" rx="9" class="unknown"/>
+    <text x="117" y="221" class="head">404</text>
+    <text x="117" y="251" class="small dim">Unknown</text>
+    <rect x="19" y="301" width="196" height="315" rx="9" class="waiting"/>
+    <text x="117" y="453" class="head">503</text>
+    <text x="117" y="484" class="small dim">Starting</text>
+    <rect x="19" y="622" width="196" height="96" rx="9" class="ready"/>
+    <text x="117" y="663" class="bold blue">READY</text>
+    <text x="117" y="693" class="small blue">Can forward</text>
+  </g>
+
+  <g id="processes">
+    <rect x="242" y="84" width="292" height="74" rx="12" class="area"/>
+    <text x="388" y="115" class="bold">Host</text>
+    <text x="388" y="141" class="code dim">PluginSupervisor</text>
+    <rect x="767" y="84" width="293" height="74" rx="12" class="area"/>
+    <text x="913" y="115" class="bold">Worker</text>
+    <text x="913" y="141" class="code dim">_worker.py</text>
+    <path d="M388 158V718M913 158V718" class="lifeline"/>
+    <path d="M215 298H1058M215 619H1058" class="split"/>
+  </g>
+
+  <g id="startup">
+    <text x="389" y="192" class="small dim">Start timer</text>
+    <text x="914" y="192" class="small dim">Import plugin</text>
+    <path d="M909 266H392" class="control"/>
+    <text x="651" y="226" class="code strong">POST /manifest</text>
+    <text x="651" y="252" class="small dim detail">Routes and dependencies</text>
+    <text x="389" y="326" class="small dim">Install routes</text>
+    <text x="913" y="326" class="small dim">Build deployments</text>
+    <path d="M909 380H392" class="control"/>
+    <text x="651" y="365" class="code strong">POST /starting</text>
+    <text x="913" y="413" class="small dim">Await on_start()</text>
+    <text x="913" y="441" class="small dim">Open private port</text>
+    <path d="M909 477H392" class="control"/>
+    <text x="637" y="439" class="code strong">POST /ready</text>
+    <text x="637" y="465" class="small dim detail">Port and OpenAPI schema</text>
+    <path d="M392 536H909" class="control"/>
+    <text x="651" y="523" class="code strong">GET /health</text>
+    <path d="M909 595H392" class="control"/>
+    <text x="651" y="582" class="code strong">200 OK</text>
+    <text x="389" y="652" class="small dim">Stop timer</text>
+    <path d="M392 692H909" class="flow"/>
+    <text x="651" y="679" class="blue bold">Forward request</text>
+  </g>
+</svg>

@@ -4,20 +4,15 @@
   <img src="./img/framex-logo.svg" alt="FrameX logo" width="120" height="120">
 </p>
 
-**FrameX** is a plugin-first Python framework for teams that need service decomposition, multi-team parallel development, private implementation boundaries, and one consistent service surface across local plugins and upstream APIs.
+**FrameX** lets teams build Python plugins independently and expose them through one FastAPI service. Clients use the same HTTP endpoints whether the plugins run in one process, in isolated workers or on Ray Serve.
 
-It is designed for services that are growing beyond a single cohesive code path and need clearer capability boundaries without forcing teams to build a custom platform first.
+## Service Architecture
 
-Core capabilities:
+![FrameX service architecture. Dashed arrows show plugin setup. Solid arrows show client requests, calls between plugins, and proxy requests to upstream APIs.](./img/framex-service-architecture.svg)
 
-- plugin registration and discovery
-- FastAPI route generation from plugin methods
-- internal plugin API calls
-- optional Ray Serve execution
-- built-in example and proxy plugins
-- configuration from environment variables, TOML, and `pyproject.toml`
+Each request goes to the plugin that owns the matching route. Plugin A declares a dependency on Plugin B and [calls its API](./basic_usage/cross_plugin_access.md) through FrameX. The optional [proxy plugin](./advanced_usage/system_proxy_plugin.md) forwards selected requests to upstream services.
 
-![FrameX architecture](./img/framex-architecture.svg)
+See [Execution Engines](./basic_usage/plugin_loading_&_startup.md#execution-engines) for how each engine starts and runs the plugins.
 
 ## What Problem It Solves
 
