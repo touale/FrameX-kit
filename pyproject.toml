@@ -17,7 +17,7 @@ dependencies = [
   "pyjwt>=2.10.1",
   "python-multipart>=0.0.22",
   "pytz>=2025.2",
-  "sentry-sdk[fastapi]>=2.33.0",
+  "sentry-sdk[fastapi]>=2.33.0,<3",
   "tomli>=2.2.1",
   "uvicorn>=0.38.0",
 ]
