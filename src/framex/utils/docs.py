@@ -167,20 +167,22 @@ def build_swagger_ui_html(
             margin: 0 0 14px 0;
         }}
 
-        .swagger-ui .info.docs-info-with-logout {{
-            position: relative;
-            padding-right: 116px;
+        .swagger-ui .docs-header-actions {{
+            float: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
         }}
 
         .swagger-ui .docs-logout-form {{
-            position: absolute;
-            top: 0;
-            right: 0;
             margin: 0;
         }}
 
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize,
         .swagger-ui .docs-logout-button {{
             appearance: none;
+            margin: 0;
             border: 1px solid #fda29b;
             border-radius: 8px;
             background: #fff;
@@ -188,8 +190,31 @@ def build_swagger_ui_html(
             padding: 7px 12px;
             font-size: 12.5px;
             font-weight: 600;
+            line-height: 16px;
             cursor: pointer;
             box-shadow: var(--fx-shadow);
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize {{
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #067647;
+            border-color: #75e0a7;
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize span {{
+            padding: 0;
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize svg {{
+            width: 16px;
+            height: 16px;
+            color: inherit;
+        }}
+
+        .swagger-ui .docs-header-actions .auth-wrapper > .authorize:is(:hover, .locked) {{
+            background: #ecfdf3;
         }}
 
         .swagger-ui .docs-logout-button:hover {{
@@ -374,9 +399,9 @@ def build_swagger_ui_html(
             margin: 0 0 8px 0;
         }}
 
-        .swagger-ui .scheme-container .auth-wrapper,
-        .swagger-ui .scheme-container .authorize {{
-            display: none !important;
+        /* Show the native Authorize control only after it moves into the header. */
+        .swagger-ui .scheme-container .auth-wrapper {{
+            display: none;
         }}
 
         .swagger-ui .opblock-tag-section {{
@@ -677,13 +702,9 @@ def build_swagger_ui_html(
         }}
 
         @media (max-width: 900px) {{
-            .swagger-ui .info.docs-info-with-logout {{
-                padding-right: 0;
-            }}
-
-            .swagger-ui .docs-logout-form {{
-                position: static;
-                margin-top: 10px;
+            .swagger-ui .info .docs-header-actions {{
+                float: none;
+                margin-bottom: 16px;
             }}
 
             .swagger-ui .docs-runtime-header {{
@@ -725,6 +746,7 @@ def build_swagger_ui_html(
     <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.32.15/swagger-ui-standalone-preset.js"></script>
     <script>
         let swaggerReady = false;
+        let apiKeyEnabled = false;
         const docsActionButtons = {docs_action_buttons};
         const logoutEnabled = {logout_enabled};
 
@@ -1035,14 +1057,33 @@ def build_swagger_ui_html(
             syncToolbarText();
         }}
 
-        function insertLogoutButton() {{
-            if (!swaggerReady || !logoutEnabled || document.getElementById("docs-logout-form")) return;
+        function hasApiKeyOperations() {{
+            const spec = window.ui.specSelectors;
+            const apiKeys = spec.securityDefinitions()?.filter((scheme) => scheme.get("type") === "apiKey");
+            if (!apiKeys?.size) return false;
+
+            const defaults = spec.security();
+            return spec.operations().some((operation) => {{
+                const security = operation.getIn(["operation", "security"], defaults);
+                return security.some((requirement) => requirement.some((_, name) => apiKeys.has(name)));
+            }});
+        }}
+
+        function insertHeaderActions() {{
+            if (!swaggerReady || (!apiKeyEnabled && !logoutEnabled)) return;
+            if (document.querySelector(".docs-header-actions")) return;
 
             const info = document.querySelector(".swagger-ui .info");
-            if (!info) return;
+            const auth = document.querySelector(".swagger-ui .scheme-container .auth-wrapper");
+            if (!info || (apiKeyEnabled && !auth)) return;
 
+            const actions = document.createElement("div");
+            actions.className = "docs-header-actions";
+            info.prepend(actions);
+            if (apiKeyEnabled) actions.appendChild(auth);
+
+            if (!logoutEnabled) return;
             const form = document.createElement("form");
-            form.id = "docs-logout-form";
             form.className = "docs-logout-form";
             form.method = "post";
             form.action = "{LOGOUT_URL}";
@@ -1056,8 +1097,7 @@ def build_swagger_ui_html(
             button.textContent = "Sign out";
             form.appendChild(button);
 
-            info.classList.add("docs-info-with-logout");
-            info.appendChild(form);
+            actions.appendChild(form);
         }}
 
         function insertPluginStatus() {{
@@ -1124,7 +1164,7 @@ def build_swagger_ui_html(
                         }}
 
                         const releaseDate = formatReleaseDate(data.released_at);
-                        link.textContent = "⬆️ 发现新版本: " + data.latest_version
+                        link.textContent = "⬆️ Update: " + data.latest_version
                             + (releaseDate ? " (" + releaseDate + ")" : "");
                         if (data.repo_url) {{
                             link.href = data.repo_url;
@@ -1163,6 +1203,7 @@ def build_swagger_ui_html(
             url: "{openapi_url}",
             dom_id: "#swagger-ui",
             deepLinking: false,
+            persistAuthorization: false,
             docExpansion: "none",
             defaultModelsExpandDepth: -1,
             displayRequestDuration: true,
@@ -1172,8 +1213,9 @@ def build_swagger_ui_html(
             ],
             layout: "BaseLayout",
             onComplete: function() {{
+                apiKeyEnabled = hasApiKeyOperations();
                 swaggerReady = true;
-                insertLogoutButton();
+                insertHeaderActions();
                 insertPluginStatus();
                 insertToolbar();
                 hydrateLatestReleaseLinks();
@@ -1181,7 +1223,12 @@ def build_swagger_ui_html(
         }});
 
         const observer = new MutationObserver(() => {{
-            insertLogoutButton();
+            insertHeaderActions();
+            const keyInput = document.querySelector(".swagger-ui .dialog-ux #api_key_value");
+            if (keyInput && keyInput.type !== "password") {{
+                keyInput.type = "password";
+                keyInput.autocomplete = "off";
+            }}
             insertPluginStatus();
             insertToolbar();
             syncToolbarText();

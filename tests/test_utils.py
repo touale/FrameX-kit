@@ -477,7 +477,7 @@ def test_build_swagger_ui_html_renders_oauth_action_redirect_behaviors():
     assert 'response.headers.get("X-FrameX-OAuth-Redirect")' in html_text
 
 
-def test_build_swagger_ui_html_renders_logout_button_conditionally():
+def test_build_swagger_ui_html_configures_auth_controls():
     enabled_html = build_swagger_ui_html(
         openapi_url="/api/v1/openapi.json",
         title="FrameX Docs",
@@ -493,10 +493,9 @@ def test_build_swagger_ui_html_renders_logout_button_conditionally():
     assert 'form.action = "/auth/logout"' in enabled_html
     assert 'window.confirm("Are you sure you want to sign out?")' in enabled_html
     assert 'button.textContent = "Sign out"' in enabled_html
-    assert "let swaggerReady = false;" in enabled_html
-    assert "if (!swaggerReady || !logoutEnabled" in enabled_html
-    assert "swaggerReady = true;" in enabled_html
     assert "const logoutEnabled = false;" in disabled_html
+    assert "persistAuthorization: false" in enabled_html
+    assert "persistAuthorization: false" in disabled_html
 
 
 def test_build_swagger_ui_html_renders_loaded_plugin_count_without_failures():
